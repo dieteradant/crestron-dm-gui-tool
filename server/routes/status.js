@@ -42,30 +42,30 @@ function createRouter(commandQueue, deviceCapabilities) {
   router.post('/edid/copy-tx', asyncHandler(async (req, res) => {
     const source = requirePositiveInt(req.body?.source, 'source');
     const destination = requirePositiveInt(req.body?.destination, 'destination');
-    const raw = await commandQueue.execute(`COPYTXEDID ${source} ${destination}`);
+    const raw = await commandQueue.executeConfirmed(`COPYTXEDID ${source} ${destination}`);
     res.json({ success: true, raw });
   }));
 
   router.post('/edid/force', asyncHandler(async (req, res) => {
     const port = optionalPositiveInt(req.body?.port, 'port');
-    const raw = await commandQueue.execute(`FORCESENTEDId${port ? ' ' + port : ''}`);
+    const raw = await commandQueue.executeConfirmed(`FORCESENTEDId${port ? ' ' + port : ''}`);
     res.json({ success: true, raw });
   }));
 
   router.post('/edid/force-default', asyncHandler(async (req, res) => {
     const port = optionalPositiveInt(req.body?.port, 'port');
-    const raw = await commandQueue.execute(`FORCEDEFAULTEDID${port ? ' ' + port : ''}`);
+    const raw = await commandQueue.executeConfirmed(`FORCEDEFAULTEDID${port ? ' ' + port : ''}`);
     res.json({ success: true, raw });
   }));
 
   router.get('/edid/lockout', asyncHandler(async (req, res) => {
-    const raw = await commandQueue.execute('GETEDIDLOCKOUT');
+    const raw = await commandQueue.executeConfirmed('GETEDIDLOCKOUT', 'The switcher did not answer');
     res.json({ raw });
   }));
 
   router.post('/edid/lockout', asyncHandler(async (req, res) => {
     const state = safeToken(req.body?.state, 'state');
-    const raw = await commandQueue.execute(`SETEDIDLOCKOUT ${state}`);
+    const raw = await commandQueue.executeConfirmed(`SETEDIDLOCKOUT ${state}`);
     res.json({ success: true, raw });
   }));
 

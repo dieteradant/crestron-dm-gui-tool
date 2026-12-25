@@ -8,6 +8,8 @@ const DEFAULT_CONNECT_WAIT_MS = 15000;
 // device banner and first prompt settle.
 const DEFAULT_FLUSH_DELAY_MS = 500;
 
+const UNCONFIRMED_CHANGE = 'The switcher did not confirm this change. It may still have been applied.';
+
 class CommandQueue {
   constructor(connection, options = {}) {
     this.connection = connection;
@@ -15,6 +17,11 @@ class CommandQueue {
     this.busy = false;
     this._connectWaitMs = options.connectWaitMs ?? DEFAULT_CONNECT_WAIT_MS;
     this._flushDelayMs = options.flushDelayMs ?? DEFAULT_FLUSH_DELAY_MS;
+    this._maxTimeoutMs = options.maxTimeoutMs ?? Infinity;
+    // Whether this device echoes commands, and whether the answer to a command
+    // that timed out may still be on its way.
+    this._deviceEchoes = false;
+    this._lateAnswerPossible = false;
     this._responseBuffer = '';
     this._current = null;
 
@@ -27,6 +34,7 @@ class CommandQueue {
     // completion signal for the in-flight command.
     this.connection.on('prompt', () => {
       if (!this.busy) return;
+      if (this._dropLateAnswer()) return;
       this._finish({ timedOut: false });
     });
 
@@ -48,6 +56,8 @@ class CommandQueue {
 
     // When connection comes up, flush any queued commands
     this.connection.on('connected', () => {
+      this._deviceEchoes = false;
+      this._lateAnswerPossible = false;
       if (!this.busy && this.queue.length > 0) {
         setTimeout(() => {
           // A command that arrived in the meantime has already started the queue.
@@ -86,6 +96,15 @@ class CommandQueue {
         this._processNext();
       }
     });
+  }
+
+  // For commands that change something, or whose silence could be mistaken for
+  // good news: resolves with the response text only when the switcher finished
+  // answering.
+  async executeConfirmed(command, unconfirmedMessage = UNCONFIRMED_CHANGE) {
+    const result = await this.executeDetailed(command);
+    if (result.timedOut || result.disconnected) throw httpError(504, unconfirmedMessage);
+    return result.raw;
   }
 
   async executeBatch(commands, timeoutMs = DEFAULT_TIMEOUT_MS) {
@@ -144,7 +163,7 @@ class CommandQueue {
 
     item.timeoutTimer = setTimeout(() => {
       this._finish({ timedOut: true });
-    }, item.timeoutMs);
+    }, Math.min(item.timeoutMs, this._maxTimeoutMs));
 
     this.connection.sendCommand(item.command);
   }
@@ -154,6 +173,8 @@ class CommandQueue {
     if (!item) return;
     this._current = null;
     clearTimeout(item.timeoutTimer);
+    this._lateAnswerPossible = timedOut;
+    if (this._responseBuffer.includes(item.command)) this._deviceEchoes = true;
 
     const result = {
       raw: this._cleanResponse(this._stripPrompt(this._responseBuffer), item.command),
@@ -164,6 +185,18 @@ class CommandQueue {
 
     item.resolve(result);
     this._processNext();
+  }
+
+  // After a timeout, a prompt without the current command's echo ends the answer
+  // to the earlier command. It must not count as the answer to this one. This
+  // can't tell them apart on a device that echoes input while still busy.
+  _dropLateAnswer() {
+    if (!this._lateAnswerPossible || !this._deviceEchoes) return false;
+    const echo = this._responseBuffer.indexOf(this._current.command);
+    // Both can arrive in one chunk, so the prompt has to come after the echo.
+    if (echo !== -1 && this._responseBuffer.includes(this.connection.promptPattern, echo)) return false;
+    this._responseBuffer = echo === -1 ? '' : this._responseBuffer.slice(echo);
+    return true;
   }
 
   _stripPrompt(raw) {

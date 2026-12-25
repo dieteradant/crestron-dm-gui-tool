@@ -123,7 +123,10 @@ export class SystemPanel {
     logEl.textContent = 'Loading...';
     try {
       const data = await api.getErrors();
-      logEl.textContent = data.raw || data.entries?.join('\n') || 'No errors';
+      const log = data.raw || data.entries?.join('\n') || '';
+      logEl.textContent = data.timedOut
+        ? `${log}\nThe switcher did not finish answering, so this log may be incomplete.`.trim()
+        : log || 'No errors';
     } catch (err) {
       logEl.textContent = `Error: ${err.message}`;
     }

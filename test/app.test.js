@@ -37,6 +37,7 @@ function createFakeConnection(overrides = {}) {
 function createFakeQueue(overrides = {}) {
   return {
     execute: async () => 'OK',
+    executeConfirmed: async () => 'OK',
     executeDetailed: async (command) => ({ raw: `response to ${command}`, timedOut: false, command }),
     ...overrides,
   };
@@ -107,10 +108,10 @@ test('GET /api/routes surfaces timedOut from the command queue', async () => {
 });
 
 test('POST /api/route/:mode validates ports and ranges', async () => {
-  const execute = async (command) => command;
+  const executeConfirmed = async (command) => command;
   const app = createApp({
     connection: createFakeConnection(),
-    commandQueue: createFakeQueue({ execute }),
+    commandQueue: createFakeQueue({ executeConfirmed }),
     deviceCapabilities: createFakeCapabilities(),
   });
 

@@ -181,3 +181,24 @@ test('the reconnect flush does not start a second command while one is in flight
     assert.equal(await pending, `answer ${i}`);
   }
 });
+
+test('a late answer that arrives together with the next echo is dropped', async () => {
+  const connection = new FakeConnection({ connected: true });
+  const queue = new CommandQueue(connection);
+
+  const first = queue.execute('FIRST');
+  connection.receive(`FIRST\r\nok\r\n${PROMPT}`);
+  await first;
+
+  const slow = queue.executeDetailed('SLOW', 10);
+  connection.receive('SLOW\r\n');
+  assert.equal((await slow).timedOut, true);
+
+  let settled = false;
+  const next = queue.execute('NEXT').finally(() => { settled = true; });
+  connection.receive(`late answer\r\n${PROMPT}NEXT\r\n`);
+  await delay(5);
+  assert.equal(settled, false);
+  connection.receive(`its own answer\r\n${PROMPT}`);
+  assert.equal(await next, 'its own answer');
+});
