@@ -165,3 +165,19 @@ test('rejects with 400 for empty or non-string commands', async () => {
   await assert.rejects(queue.execute(42), (err) => err.status === 400);
   await assert.rejects(queue.execute(undefined), (err) => err.status === 400);
 });
+
+test('the reconnect flush does not start a second command while one is in flight', async () => {
+  const connection = new FakeConnection();
+  const queue = new CommandQueue(connection, { flushDelayMs: 10 });
+  const first = queue.execute('FIRST');
+  const second = queue.execute('SECOND');
+  connection.connect();
+  const third = queue.execute('THIRD');
+  await delay(30);
+  assert.deepEqual(connection.sent, ['FIRST']);
+
+  for (const [i, pending] of [first, second, third].entries()) {
+    connection.receive(`answer ${i}\r\n${PROMPT}`);
+    assert.equal(await pending, `answer ${i}`);
+  }
+});

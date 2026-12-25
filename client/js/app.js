@@ -96,6 +96,8 @@ class App {
 
     if (!this.connectionState.configured || targetChanged || becameDisconnected) {
       this.capabilitiesKey = null;
+      // An answer still on its way belongs to the previous connection.
+      this.capabilitiesRequest = null;
       this.applyCapabilities(null);
     }
 
@@ -134,19 +136,21 @@ class App {
       return this.capabilitiesRequest;
     }
 
-    this.capabilitiesRequest = (async () => {
+    const request = (async () => {
       try {
         const capabilities = await api.getCapabilities();
+        if (this.capabilitiesRequest !== request) return;
         this.capabilitiesKey = key;
         this.applyCapabilities(capabilities);
       } catch (err) {
         console.warn('Failed to load device capabilities', err);
       } finally {
-        this.capabilitiesRequest = null;
+        if (this.capabilitiesRequest === request) this.capabilitiesRequest = null;
       }
     })();
 
-    return this.capabilitiesRequest;
+    this.capabilitiesRequest = request;
+    return request;
   }
 
   _createToastContainer() {

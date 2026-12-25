@@ -14,6 +14,10 @@
 - API endpoints validate ports and ranges against known device capabilities, and string fields that reach CTP command lines reject whitespace and control characters
 - requests while the switcher is disconnected now return 503 instead of 500
 - CI now runs the test suite and lint on Node.js 18 and 22
+- pages of other websites can no longer send commands through the API or the terminal WebSocket; `ALLOWED_ORIGINS` admits extra addresses behind a reverse proxy
+- switching to another device refuses commands still waiting for the previous one, and no longer shows the previous device's model and size
+- fixed a command's answer getting lost when another command was sent right after a reconnect
+- updated dependencies to clear all known vulnerabilities
 - documented that SSH host key verification is disabled and CTP traffic is cleartext
 
 ## 0.0.2 Beta - 2026-04-23

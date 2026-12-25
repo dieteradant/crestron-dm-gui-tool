@@ -42,10 +42,17 @@ class CommandQueue {
       }
     });
 
+    // Pointing the app at another device refuses everything meant for the
+    // previous one, so a route change can't land on the wrong switcher.
+    this.connection.on('retarget', () => this._cancelAll());
+
     // When connection comes up, flush any queued commands
     this.connection.on('connected', () => {
       if (!this.busy && this.queue.length > 0) {
-        setTimeout(() => this._processNext(), this._flushDelayMs);
+        setTimeout(() => {
+          // A command that arrived in the meantime has already started the queue.
+          if (!this.busy) this._processNext();
+        }, this._flushDelayMs);
       }
     });
   }
@@ -96,6 +103,19 @@ class CommandQueue {
       if (idx !== -1) this.queue.splice(idx, 1);
       item.reject(httpError(503, `Not connected to switcher (gave up after ${this._connectWaitMs}ms waiting for a connection)`));
     }, this._connectWaitMs);
+  }
+
+  _cancelAll() {
+    const items = this._current ? [this._current, ...this.queue] : [...this.queue];
+    this.queue = [];
+    this._current = null;
+    this.busy = false;
+    this._responseBuffer = '';
+    for (const item of items) {
+      clearTimeout(item.waitTimer);
+      clearTimeout(item.timeoutTimer);
+      item.reject(httpError(503, 'Switched to another device before this command finished'));
+    }
   }
 
   _processNext() {

@@ -54,6 +54,9 @@ class SwitcherConnection extends EventEmitter {
     this.transport = nextConfig.transport;
     this.username = nextConfig.username;
     this.password = nextConfig.password;
+    // Before anything else reacts: work meant for the previous device must
+    // never reach the next one.
+    this.emit('retarget');
     this.destroy();
     this.connect();
   }
@@ -140,9 +143,11 @@ class SwitcherConnection extends EventEmitter {
     this._shouldReconnect = false;
     clearTimeout(this._reconnectTimer);
     this._destroyTransport();
+    const wasConnected = this.connected;
     this.connected = false;
     this.promptPattern = null;
     this._buffer = '';
+    if (wasConnected) this.emit('disconnected');
   }
 
   _destroyTransport() {

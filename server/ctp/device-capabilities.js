@@ -7,6 +7,7 @@ class DeviceCapabilitiesService {
     this.connection = connection;
     this.cached = null;
     this.pending = null;
+    this._generation = 0;
 
     this.connection.on('disconnected', () => {
       this.invalidate();
@@ -14,6 +15,7 @@ class DeviceCapabilitiesService {
   }
 
   invalidate() {
+    this._generation += 1;
     this.cached = null;
     this.pending = null;
   }
@@ -35,15 +37,22 @@ class DeviceCapabilitiesService {
       if (this.pending) return this.pending;
     }
 
-    this.pending = this._load();
-
-    try {
-      const capabilities = await this.pending;
-      this.cached = capabilities;
-      return capabilities;
-    } finally {
-      this.pending = null;
-    }
+    const generation = this._generation;
+    const pending = this._load()
+      .then((capabilities) => {
+        // What was read across a disconnect may be cut short or belong to
+        // another device.
+        if (generation !== this._generation) {
+          throw httpError(503, 'The switcher connection changed while reading its capabilities');
+        }
+        this.cached = capabilities;
+        return capabilities;
+      })
+      .finally(() => {
+        if (this.pending === pending) this.pending = null;
+      });
+    this.pending = pending;
+    return pending;
   }
 
   async _load() {

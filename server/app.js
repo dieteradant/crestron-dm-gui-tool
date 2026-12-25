@@ -4,6 +4,7 @@ const path = require('path');
 const { asyncHandler, apiErrorMiddleware, httpError } = require('./http');
 const connectionStatePayload = require('./connection-state');
 const { normalizeConnectionConfig } = require('./ctp/connection-config');
+const { isAllowedOrigin } = require('./origin');
 const createRoutingRouter = require('./routes/routing');
 const createStatusRouter = require('./routes/status');
 const createSystemRouter = require('./routes/system');
@@ -11,9 +12,13 @@ const createNetworkRouter = require('./routes/network');
 
 // Builds the Express app from injected dependencies so the API can be
 // exercised in tests with fake connection/queue/capabilities services.
-function createApp({ connection, commandQueue, deviceCapabilities }) {
+function createApp({ connection, commandQueue, deviceCapabilities, allowedOrigins = [] }) {
   const app = express();
 
+  app.use('/api', (req, res, next) => {
+    if (isAllowedOrigin(req, allowedOrigins)) return next();
+    next(httpError(403, `Requests from ${req.headers.origin} are not allowed. If this app is opened through that address, add it to ALLOWED_ORIGINS.`));
+  });
   app.use(express.json());
   app.use(express.static(path.join(__dirname, '..', 'client')));
 
