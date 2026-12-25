@@ -63,6 +63,16 @@ function createApp({ connection, commandQueue, deviceCapabilities, allowedOrigin
     });
   }));
 
+  // Accept a switcher's new SSH host key after it was replaced or reset
+  app.post('/api/connection/trust-host-key', (req, res) => {
+    const { fingerprint } = req.body || {};
+    if (!fingerprint) throw httpError(400, 'fingerprint required');
+    if (!connection.trustHostKey(fingerprint)) {
+      throw httpError(409, 'The switcher no longer waits for this key to be accepted. Check the current one.');
+    }
+    res.json(connectionStatePayload(connection));
+  });
+
   // Raw command endpoint for the active console transport
   app.post('/api/command', asyncHandler(async (req, res) => {
     const { command, timeout } = req.body || {};

@@ -1,5 +1,6 @@
 const EventEmitter = require('events');
 const { Client } = require('ssh2');
+const { fingerprint } = require('../host-keys');
 
 const SHELL_OPTIONS = {
   term: 'dumb',
@@ -63,7 +64,10 @@ class SshShellTransport extends EventEmitter {
       finish(prompts.map(() => this.config.password ?? ''));
     });
 
+    let refused = false;
     this.client.on('error', (err) => {
+      // Already reported as a changed host key.
+      if (refused) return;
       this.emit('error', err);
     });
 
@@ -82,8 +86,29 @@ class SshShellTransport extends EventEmitter {
       password: this.config.password,
       tryKeyboard: true,
       readyTimeout: 15000,
-      hostVerifier: () => true,
+      // Runs before authentication: a refused device never sees the password.
+      hostVerifier: (key) => {
+        refused = !this._isExpectedHost(key);
+        return !refused;
+      },
     });
+  }
+
+  // Trusts a device on first contact and holds it to that key from then on.
+  _isExpectedHost(key) {
+    const { host, port, hostKeys } = this.config;
+    const received = fingerprint(key);
+    const expected = hostKeys.get(host, port);
+
+    if (!expected) {
+      hostKeys.set(host, port, received);
+      console.log(`[Connection] Trusting ${host}:${port} on first contact, host key ${received}`);
+      return true;
+    }
+    if (expected === received) return true;
+
+    this.emit('host-key-changed', { expected, received });
+    return false;
   }
 
   sendRaw(text) {

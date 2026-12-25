@@ -21,6 +21,10 @@ class WSHandler {
       this._broadcastAll(this._connectionPayload());
     });
 
+    this.connection.on('host-key-changed', () => {
+      this._broadcastAll(this._connectionPayload());
+    });
+
     wss.on('connection', (ws) => {
       // Send initial connection state
       ws.send(JSON.stringify(this._connectionPayload()));

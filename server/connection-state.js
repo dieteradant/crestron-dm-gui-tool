@@ -11,6 +11,7 @@ function connectionStatePayload(connection) {
     username: connection.username || '',
     hasPassword: Boolean(connection.password),
     prompt: connection.promptPattern,
+    hostKeyProblem: connection.hostKeyProblem || null,
   };
 }
 

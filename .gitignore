@@ -1,6 +1,7 @@
 node_modules/
 .env
 .env.*
+.known-hosts.json*
 !.env.example
 .DS_Store
 *.log

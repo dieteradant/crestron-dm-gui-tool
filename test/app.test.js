@@ -257,3 +257,26 @@ test('malformed JSON bodies get a JSON 400', async () => {
     assert.match(body.error, /JSON/);
   });
 });
+
+test('a changed SSH key is reported and accepted only by its fingerprint', async () => {
+  const connection = createFakeConnection({
+    hostKeyProblem: { expected: 'SHA256:old', received: 'SHA256:new' },
+    trustHostKey(received) {
+      if (received !== this.hostKeyProblem?.received) return false;
+      this.hostKeyProblem = null;
+      return true;
+    },
+  });
+  const app = createApp({ connection, commandQueue: createFakeQueue(), deviceCapabilities: createFakeCapabilities() });
+
+  await withServer(app, async (base) => {
+    const state = await (await fetch(`${base}/api/connection`)).json();
+    assert.equal(state.hostKeyProblem.received, 'SHA256:new');
+
+    assert.equal((await post(base, '/api/connection/trust-host-key', {})).status, 400);
+    assert.equal((await post(base, '/api/connection/trust-host-key', { fingerprint: 'SHA256:other' })).status, 409);
+
+    const accepted = await post(base, '/api/connection/trust-host-key', { fingerprint: 'SHA256:new' });
+    assert.equal(accepted.status, 200);
+  });
+});

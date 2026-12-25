@@ -251,6 +251,21 @@ html, body {
 
 .field-group[hidden] { display: none; }
 
+.host-key-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--warning-soft);
+  border-bottom: 1px solid var(--warning);
+  font-size: 13px;
+}
+
+.host-key-alert[hidden] { display: none; }
+.host-key-values { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+
 .conn-hint {
   flex: 1 1 100%;
   font-size: 12px;

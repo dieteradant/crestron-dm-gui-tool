@@ -42,7 +42,7 @@ Current release line: `0.0.3 Beta`
 - Requests from pages of other websites are refused, but anyone who can reach the server can still control the switcher.
 - Run it only on a trusted local network or behind your own access controls.
 - Do not expose it directly to the public internet.
-- CTP console traffic is unencrypted. The SSH transport authenticates with a password but does not verify the device host key, so an on-path attacker on the same network could impersonate the switcher.
+- CTP console traffic is unencrypted. The SSH transport remembers each switcher's host key on the first connection and refuses a changed key before sending the password. It cannot tell whether the first key is the right one.
 - If you find a security issue, follow the disclosure guidance in [SECURITY.md](SECURITY.md).
 
 ## Requirements
@@ -80,6 +80,7 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 | `SWITCHER_USERNAME` | No | empty | SSH username. Required when `SWITCHER_TRANSPORT=ssh`. |
 | `SWITCHER_PASSWORD` | No | empty | SSH password. Leave blank if the device accepts an empty password. |
 | `SERVER_PORT` | No | `3000` | Local port for the Node.js web server. |
+| `KNOWN_HOSTS_FILE` | No | `.known-hosts.json` in the app folder | Where the SSH host keys of known switchers are kept. |
 | `ALLOWED_ORIGINS` | No | empty | Comma-separated extra addresses the UI is opened from, such as `https://av.example.com`. Only needed behind a reverse proxy that changes the `Host` header. |
 
 ## Usage Notes
@@ -87,6 +88,7 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 - Start disconnected if you do not want any default device assumptions in the repo or runtime.
 - Use the `Connect` control in the header to point the UI at a different device without restarting the server.
 - CPU3 and newer platforms may require `SSH` on port `22` instead of raw CTP on `41795`.
+- If a switcher's SSH key changes, for example after it was replaced or reset, the app refuses to connect and shows both keys. Choose `Trust new key` only if you expected the change.
 - SSH still requires a username even when the target is configured for an empty password. This app supports blank SSH passwords, but it does not assume anonymous SSH.
 - Some newer Crestron platforms can present first-run SSH provisioning prompts such as `Username:`, `Password:`, and `Verify password:` before a console prompt is available.
 - The terminal tab is intended for engineering and troubleshooting. It exposes raw device interaction.
