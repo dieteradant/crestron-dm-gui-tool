@@ -26,6 +26,7 @@ export const api = {
       ? hostOrConfig
       : { host: hostOrConfig, port, transport, username, password }
   }),
+  trustHostKey: (fingerprint) => request('/connection/trust-host-key', { method: 'POST', body: { fingerprint } }),
   getCapabilities: () => request('/capabilities'),
 
   // Routing

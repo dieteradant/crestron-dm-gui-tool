@@ -2,6 +2,7 @@ const EventEmitter = require('events');
 const RawSocketTransport = require('./transports/raw-socket');
 const SshShellTransport = require('./transports/ssh-shell');
 const { normalizeConnectionConfig } = require('./connection-config');
+const { HostKeyStore } = require('./host-keys');
 
 const PROMPT_PATTERN = /^([A-Za-z0-9][A-Za-z0-9-]+> ?)/m;
 const TRANSPORTS = {
@@ -10,8 +11,11 @@ const TRANSPORTS = {
 };
 
 class SwitcherConnection extends EventEmitter {
-  constructor(hostOrConfig, port) {
+  constructor(hostOrConfig, port, { hostKeys = new HostKeyStore() } = {}) {
     super();
+    this._hostKeys = hostKeys;
+    // Set while the device answers with another SSH key than before.
+    this.hostKeyProblem = null;
     const config = typeof hostOrConfig === 'object'
       ? normalizeConnectionConfig(hostOrConfig)
       : normalizeConnectionConfig({ host: hostOrConfig, port });
@@ -40,6 +44,7 @@ class SwitcherConnection extends EventEmitter {
 
   connect() {
     this._shouldReconnect = true;
+    this.hostKeyProblem = null;
     if (!this.isConfigured) return;
     this._createSocket();
   }
@@ -61,6 +66,17 @@ class SwitcherConnection extends EventEmitter {
     this.connect();
   }
 
+  // Accepts the changed key of the current device. The caller names the key it
+  // showed to the user, so a key that changed again since is not accepted.
+  trustHostKey(received) {
+    if (!this.hostKeyProblem || this.hostKeyProblem.received !== received) return false;
+    this._hostKeys.set(this.host, this.port, received);
+    console.log(`[Connection] Trusting the new host key of ${this.host}:${this.port}, ${received}`);
+    this.destroy();
+    this.connect();
+    return true;
+  }
+
   _createSocket() {
     if (!this.isConfigured) return;
 
@@ -69,7 +85,7 @@ class SwitcherConnection extends EventEmitter {
     this.promptPattern = null;
 
     const Transport = TRANSPORTS[this.transport] || RawSocketTransport;
-    this._transport = new Transport(this._currentConfig());
+    this._transport = new Transport({ ...this._currentConfig(), hostKeys: this._hostKeys });
 
     this._transport.on('ready', () => {
       console.log(`[Connection] ${this.transport.toUpperCase()} transport ready for ${this._displayTarget()}`);
@@ -109,6 +125,14 @@ class SwitcherConnection extends EventEmitter {
         this.emit('disconnected');
       }
       this._scheduleReconnect();
+    });
+
+    this._transport.on('host-key-changed', (problem) => {
+      // Trying again cannot help until someone accepts the new key.
+      this._shouldReconnect = false;
+      this.hostKeyProblem = problem;
+      console.error(`[Connection] Refused ${this._displayTarget()}: its host key changed from ${problem.expected} to ${problem.received}`);
+      this.emit('host-key-changed');
     });
 
     this._transport.on('error', (err) => {

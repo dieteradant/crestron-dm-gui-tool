@@ -12,6 +12,7 @@ export class Header {
     this.configured = false;
     this.transport = 'ctp';
     this._autoOpenedDrawer = false;
+    this.hostKeyProblem = null;
 
     this.tabs = [
       { id: 'routing', label: 'Routing', key: '1' },
@@ -77,6 +78,14 @@ export class Header {
           <p class="conn-hint" id="conn-hint">CTP uses port 41795. CPU3 and newer controllers often require SSH on port 22.</p>
         </div>
       </div>
+      <div class="host-key-alert" id="host-key-alert" role="alert" hidden>
+        <div>
+          <strong>This switcher's SSH key has changed.</strong>
+          <p>If you replaced or reset it, trust the new key. If not, another device may be posing as it. Your password was not sent.</p>
+          <p class="host-key-values">Before: <code id="host-key-expected"></code><br>Now: <code id="host-key-received"></code></p>
+        </div>
+        <button class="btn" id="host-key-trust">Trust new key</button>
+      </div>
       <nav class="nav-tabs" id="nav-tabs" role="tablist" aria-label="Views">
         ${this.tabs.map((t) => `
           <button type="button" role="tab" id="tab-${t.id}" class="nav-tab ${t.id === this.activeTab ? 'active' : ''}"
@@ -126,6 +135,7 @@ export class Header {
     });
 
     document.getElementById('conn-go').addEventListener('click', () => this.doConnect());
+    document.getElementById('host-key-trust').addEventListener('click', () => this.trustHostKey());
     document.getElementById('conn-transport').addEventListener('change', (e) => {
       this.updateTransportFields(e.target.value);
     });
@@ -196,8 +206,34 @@ export class Header {
     }
   }
 
+  async trustHostKey() {
+    const button = document.getElementById('host-key-trust');
+    button.disabled = true;
+    try {
+      this.applyConnectionState(await api.trustHostKey(this.hostKeyProblem?.received));
+      window.app?.toast('New key trusted, connecting...', 'info');
+    } catch (err) {
+      window.app?.toast(`Key not trusted: ${err.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  showHostKeyProblem(problem) {
+    const changed = problem?.received !== this.hostKeyProblem?.received;
+    this.hostKeyProblem = problem || null;
+    const alert = document.getElementById('host-key-alert');
+    // Polled every few seconds: only touch the alert when it changes, or
+    // screen readers announce it again each time.
+    if (!alert || !changed) return;
+    document.getElementById('host-key-expected').textContent = problem?.expected || '';
+    document.getElementById('host-key-received').textContent = problem?.received || '';
+    alert.hidden = !problem;
+  }
+
   applyConnectionState(data) {
     this.updateConnection(data.connected, data.prompt, data.configured, data.transport);
+    this.showHostKeyProblem(data.hostKeyProblem);
     this.onConnectionStateChange?.(data);
 
     const transportInput = document.getElementById('conn-transport');

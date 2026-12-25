@@ -1,10 +1,12 @@
 require('dotenv').config();
 
 const http = require('http');
+const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const SwitcherConnection = require('./ctp/connection');
 const { normalizeConnectionConfig } = require('./ctp/connection-config');
+const { HostKeyStore } = require('./ctp/host-keys');
 const CommandQueue = require('./ctp/command-queue');
 const DeviceCapabilitiesService = require('./ctp/device-capabilities');
 const WSHandler = require('./ws/handler');
@@ -29,7 +31,8 @@ const initialConnectionConfig = normalizeConnectionConfig({
 });
 
 // --- Switcher Connection ---
-const switcherConnection = new SwitcherConnection(initialConnectionConfig);
+const hostKeys = new HostKeyStore(process.env.KNOWN_HOSTS_FILE || path.join(__dirname, '..', '.known-hosts.json'));
+const switcherConnection = new SwitcherConnection(initialConnectionConfig, undefined, { hostKeys });
 const commandQueue = new CommandQueue(switcherConnection);
 const deviceCapabilities = new DeviceCapabilitiesService(commandQueue, switcherConnection);
 

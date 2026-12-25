@@ -20,7 +20,8 @@
 - route, EDID, lockout and error log changes report success only when the switcher answered; a timeout or dropped connection now says the change is unconfirmed
 - a missing answer no longer shows up as an empty error log or an `OK` lockout state, and a late answer no longer counts for the next command
 - updated dependencies to clear all known vulnerabilities
-- documented that SSH host key verification is disabled and CTP traffic is cleartext
+- the SSH transport now remembers each switcher's host key and refuses a changed one before sending the password; the new key can be accepted in the UI
+- documented that CTP traffic is cleartext
 
 ## 0.0.2 Beta - 2026-04-23
 
