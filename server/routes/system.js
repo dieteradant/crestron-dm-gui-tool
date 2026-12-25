@@ -18,12 +18,15 @@ function createRouter(commandQueue) {
   }));
 
   router.get('/errors', asyncHandler(async (req, res) => {
-    const raw = await commandQueue.execute('ERRlog', 10000);
-    res.json(parseErrLog(raw));
+    const result = await commandQueue.executeDetailed('ERRlog', 10000);
+    res.json({
+      ...parseErrLog(result.raw),
+      timedOut: result.timedOut || result.disconnected || false,
+    });
   }));
 
   router.post('/errors/clear', asyncHandler(async (req, res) => {
-    const raw = await commandQueue.execute('CLEARerr');
+    const raw = await commandQueue.executeConfirmed('CLEARerr');
     res.json({ success: true, raw });
   }));
 
@@ -41,18 +44,19 @@ function createRouter(commandQueue) {
     if (!req.body?.confirm) {
       throw httpError(400, 'Must include confirm: true to reboot');
     }
+    // A reboot cuts the connection, so a missing answer is expected here.
     const raw = await commandQueue.execute('REBOOT', 3000);
     res.json({ success: true, raw });
   }));
 
   router.get('/fp-lockout', asyncHandler(async (req, res) => {
-    const raw = await commandQueue.execute('GETFPLOCKOUT');
+    const raw = await commandQueue.executeConfirmed('GETFPLOCKOUT', 'The switcher did not answer');
     res.json({ raw });
   }));
 
   router.post('/fp-lockout', asyncHandler(async (req, res) => {
     const state = safeToken(req.body?.state, 'state');
-    const raw = await commandQueue.execute(`SETFPLOCKOUT ${state}`);
+    const raw = await commandQueue.executeConfirmed(`SETFPLOCKOUT ${state}`);
     res.json({ success: true, raw });
   }));
 

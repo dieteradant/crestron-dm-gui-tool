@@ -39,6 +39,7 @@ Current release line: `0.0.3 Beta`
 
 - There is no authentication or authorization layer in this app.
 - The raw command endpoint and terminal view can issue direct device commands.
+- Requests from pages of other websites are refused, but anyone who can reach the server can still control the switcher.
 - Run it only on a trusted local network or behind your own access controls.
 - Do not expose it directly to the public internet.
 - CTP console traffic is unencrypted. The SSH transport authenticates with a password but does not verify the device host key, so an on-path attacker on the same network could impersonate the switcher.
@@ -79,6 +80,7 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 | `SWITCHER_USERNAME` | No | empty | SSH username. Required when `SWITCHER_TRANSPORT=ssh`. |
 | `SWITCHER_PASSWORD` | No | empty | SSH password. Leave blank if the device accepts an empty password. |
 | `SERVER_PORT` | No | `3000` | Local port for the Node.js web server. |
+| `ALLOWED_ORIGINS` | No | empty | Comma-separated extra addresses the UI is opened from, such as `https://av.example.com`. Only needed behind a reverse proxy that changes the `Host` header. |
 
 ## Usage Notes
 
@@ -90,6 +92,8 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 - The terminal tab is intended for engineering and troubleshooting. It exposes raw device interaction.
 
 ## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add support for other hardware.
 
 - `npm test` runs the unit and API tests with the built-in Node test runner.
 - `npm run lint` checks the codebase with ESLint.

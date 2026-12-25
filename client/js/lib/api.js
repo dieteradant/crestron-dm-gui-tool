@@ -8,7 +8,12 @@ async function request(path, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    // The switcher went quiet: the change may or may not have been applied.
+    err.unconfirmed = res.status === 504;
+    throw err;
+  }
   return data;
 }
 

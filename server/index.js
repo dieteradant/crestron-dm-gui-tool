@@ -9,6 +9,7 @@ const CommandQueue = require('./ctp/command-queue');
 const DeviceCapabilitiesService = require('./ctp/device-capabilities');
 const WSHandler = require('./ws/handler');
 const createApp = require('./app');
+const { parseAllowedOrigins, isAllowedOrigin } = require('./origin');
 
 const DEFAULT_SERVER_PORT = 3000;
 
@@ -18,6 +19,7 @@ function parsePort(value, fallback) {
 }
 
 const SERVER_PORT = parsePort(process.env.SERVER_PORT, DEFAULT_SERVER_PORT);
+const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 const initialConnectionConfig = normalizeConnectionConfig({
   host: process.env.SWITCHER_HOST,
   port: process.env.SWITCHER_PORT,
@@ -48,9 +50,14 @@ const app = createApp({
   connection: switcherConnection,
   commandQueue,
   deviceCapabilities,
+  allowedOrigins,
 });
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  verifyClient: ({ req }) => isAllowedOrigin(req, allowedOrigins),
+});
 new WSHandler(wss, switcherConnection, commandQueue);
 
 server.listen(SERVER_PORT, () => {

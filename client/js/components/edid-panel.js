@@ -149,7 +149,7 @@ export class EdidPanel {
         await api.copyTxEdid(src, dst);
         window.app?.toast(`Copied TX EDID from OUT ${src} to IN ${dst}`, 'success');
       } catch (err) {
-        window.app?.toast(`Copy failed: ${err.message}`, 'error');
+        window.app?.toast(err.unconfirmed ? err.message : `Copy failed: ${err.message}`, 'error');
       }
     });
 

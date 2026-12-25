@@ -45,7 +45,7 @@ function createRouter(commandQueue, deviceCapabilities) {
         validatePortRange('output', output, cached.outputCount, 'outputs');
       }
 
-      const raw = await commandQueue.execute(`${command} ${input} ${output}`);
+      const raw = await commandQueue.executeConfirmed(`${command} ${input} ${output}`);
       res.json({ success: true, raw });
     }));
   }

@@ -201,7 +201,12 @@ export class RoutingMatrix {
       window.app?.toast(`Routed IN ${input} \u2192 OUT ${output} (${this.mode})`, 'success');
       await this.refresh();
     } catch (err) {
-      window.app?.toast(`Route failed: ${err.message}`, 'error');
+      if (err.unconfirmed) {
+        window.app?.toast(`IN ${input} \u2192 OUT ${output} (${this.mode}): ${err.message}`, 'error');
+        await this.refresh();
+      } else {
+        window.app?.toast(`Route failed: ${err.message}`, 'error');
+      }
     } finally {
       cell?.classList.remove('pending');
     }

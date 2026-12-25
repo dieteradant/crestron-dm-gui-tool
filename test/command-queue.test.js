@@ -165,3 +165,40 @@ test('rejects with 400 for empty or non-string commands', async () => {
   await assert.rejects(queue.execute(42), (err) => err.status === 400);
   await assert.rejects(queue.execute(undefined), (err) => err.status === 400);
 });
+
+test('the reconnect flush does not start a second command while one is in flight', async () => {
+  const connection = new FakeConnection();
+  const queue = new CommandQueue(connection, { flushDelayMs: 10 });
+  const first = queue.execute('FIRST');
+  const second = queue.execute('SECOND');
+  connection.connect();
+  const third = queue.execute('THIRD');
+  await delay(30);
+  assert.deepEqual(connection.sent, ['FIRST']);
+
+  for (const [i, pending] of [first, second, third].entries()) {
+    connection.receive(`answer ${i}\r\n${PROMPT}`);
+    assert.equal(await pending, `answer ${i}`);
+  }
+});
+
+test('a late answer that arrives together with the next echo is dropped', async () => {
+  const connection = new FakeConnection({ connected: true });
+  const queue = new CommandQueue(connection);
+
+  const first = queue.execute('FIRST');
+  connection.receive(`FIRST\r\nok\r\n${PROMPT}`);
+  await first;
+
+  const slow = queue.executeDetailed('SLOW', 10);
+  connection.receive('SLOW\r\n');
+  assert.equal((await slow).timedOut, true);
+
+  let settled = false;
+  const next = queue.execute('NEXT').finally(() => { settled = true; });
+  connection.receive(`late answer\r\n${PROMPT}NEXT\r\n`);
+  await delay(5);
+  assert.equal(settled, false);
+  connection.receive(`its own answer\r\n${PROMPT}`);
+  assert.equal(await next, 'its own answer');
+});
