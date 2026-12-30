@@ -16,6 +16,7 @@ class SwitcherConnection extends EventEmitter {
     this._hostKeys = hostKeys;
     // Set while the device answers with another SSH key than before.
     this.hostKeyProblem = null;
+    this.authProblem = null;
     const config = typeof hostOrConfig === 'object'
       ? normalizeConnectionConfig(hostOrConfig)
       : normalizeConnectionConfig({ host: hostOrConfig, port });
@@ -45,6 +46,7 @@ class SwitcherConnection extends EventEmitter {
   connect() {
     this._shouldReconnect = true;
     this.hostKeyProblem = null;
+    this.authProblem = null;
     if (!this.isConfigured) return;
     this._createSocket();
   }
@@ -90,21 +92,44 @@ class SwitcherConnection extends EventEmitter {
     this._transport.on('ready', () => {
       console.log(`[Connection] ${this.transport.toUpperCase()} transport ready for ${this._displayTarget()}`);
       this._reconnectDelay = 1000;
+      this._promptTimer = setTimeout(() => {
+        this._authFailed('No console prompt received. Check the transport and login settings.');
+      }, 15000);
     });
 
+    let submitted = false;
     this._transport.on('data', (text) => {
       this._buffer += text;
 
       if (!this.promptPattern) {
         const match = this._buffer.match(PROMPT_PATTERN);
-        if (match) {
-          this.promptPattern = match[1].trimEnd();
-          console.log(`[Connection] Detected prompt: "${this.promptPattern}"`);
-          if (!this.connected) {
-            this.connected = true;
-            this.emit('connected');
+        if (!match) {
+          if (this.transport === 'ctp' && /(?:^|[\r\n])Password[?:]/i.test(this._buffer)) {
+            // The MD8x8 can print the question twice, in separate packets,
+            // followed by a shared-console warning. Answer the banner once.
+            clearTimeout(this._loginTimer);
+            this._loginTimer = setTimeout(() => {
+              if (submitted || !this.password || /[\r\n]/.test(this.password)) {
+                this._authFailed(submitted ? 'CTP login failed' : 'CTP password required');
+                return;
+              }
+              this._buffer = '';
+              submitted = true;
+              this.sendCommand(this.password);
+            }, 150);
           }
+          return;
         }
+        // Never forward login traffic (including possible password echoes)
+        // to the terminal or let the initial prompt finish a queued command.
+        clearTimeout(this._loginTimer);
+        clearTimeout(this._promptTimer);
+        this.promptPattern = match[1].trimEnd();
+        this._buffer = '';
+        console.log(`[Connection] Detected prompt: "${this.promptPattern}"`);
+        this.connected = true;
+        this.emit('connected');
+        return;
       }
 
       this.emit('data', text);
@@ -116,6 +141,12 @@ class SwitcherConnection extends EventEmitter {
     });
 
     this._transport.on('close', () => {
+      clearTimeout(this._loginTimer);
+      clearTimeout(this._promptTimer);
+      if (submitted && !this.connected) {
+        this._authFailed('CTP login failed');
+        return;
+      }
       const wasConnected = this.connected;
       this.connected = false;
       this.promptPattern = null;
@@ -136,10 +167,20 @@ class SwitcherConnection extends EventEmitter {
     });
 
     this._transport.on('error', (err) => {
+      if (err.level === 'client-authentication') {
+        this._authFailed('SSH login failed');
+        return;
+      }
       console.error(`[Connection] ${this.transport.toUpperCase()} error: ${err.message}`);
     });
 
     this._transport.connect();
+  }
+
+  _authFailed(message) {
+    this.authProblem = message;
+    this.destroy();
+    this.emit('auth-problem');
   }
 
   _scheduleReconnect() {
@@ -175,6 +216,8 @@ class SwitcherConnection extends EventEmitter {
   }
 
   _destroyTransport() {
+    clearTimeout(this._promptTimer);
+    clearTimeout(this._loginTimer);
     if (!this._transport) return;
     this._transport.removeAllListeners();
     this._transport.destroy();

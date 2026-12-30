@@ -142,6 +142,7 @@ class App {
         if (this.capabilitiesRequest !== request) return;
         this.capabilitiesKey = key;
         this.applyCapabilities(capabilities);
+        if (this.activePanel !== 'terminal') this.panels[this.activePanel]?.onShow?.();
       } catch (err) {
         console.warn('Failed to load device capabilities', err);
       } finally {

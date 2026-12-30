@@ -1,6 +1,6 @@
 import { api } from '../lib/api.js';
 import { emptyState } from '../lib/ui.js';
-import { renderMatrixGrid } from '../lib/matrix-grid.mjs';
+import { renderMatrixGrid, routeMatches } from '../lib/matrix-grid.mjs';
 
 const MODES = [
   { id: 'video', label: 'Video' },
@@ -16,7 +16,8 @@ export class RoutingMatrix {
     this.mode = 'video';
     this.routes = { video: {}, audio: {}, usb: {} };
     this.raw = '';
-    this.loading = false;
+    this.generation = 0;
+    this.refreshId = 0;
     this.compact = false;
     this.lastUpdated = null;
     this.inputCount = 0;
@@ -40,6 +41,10 @@ export class RoutingMatrix {
     this.model = nextModel;
 
     if (changed) {
+      this.generation++;
+      this.routes = { video: {}, audio: {}, usb: {} };
+      this.raw = '';
+      this.lastUpdated = null;
       // Dense chassis get the tighter cell size by default so a full 16x16
       // grid fits without horizontal scrolling on a laptop display.
       this.compact = nextOutputCount > 12;
@@ -195,18 +200,24 @@ export class RoutingMatrix {
       avu: () => api.setAvuRoute(input, output),
     };
 
+    const mode = this.mode;
+    const generation = this.generation;
+    const label = `IN ${input} \u2192 OUT ${output} (${mode})`;
     cell?.classList.add('pending');
     try {
-      await routeFns[this.mode]();
-      window.app?.toast(`Routed IN ${input} \u2192 OUT ${output} (${this.mode})`, 'success');
-      await this.refresh();
-    } catch (err) {
-      if (err.unconfirmed) {
-        window.app?.toast(`IN ${input} \u2192 OUT ${output} (${this.mode}): ${err.message}`, 'error');
-        await this.refresh();
+      await routeFns[mode]();
+      if (generation !== this.generation) return;
+      const data = await this.refresh();
+      if (generation !== this.generation) return;
+      if (data && !data.timedOut && routeMatches(data, mode, input, output)) {
+        window.app?.toast(`Routed ${label}`, 'success');
       } else {
-        window.app?.toast(`Route failed: ${err.message}`, 'error');
+        window.app?.toast(`Could not verify ${label} in the switcher's routes`, 'error');
       }
+    } catch (err) {
+      if (generation !== this.generation) return;
+      window.app?.toast(`${label}: ${err.message}`, 'error');
+      if (err.unconfirmed) await this.refresh();
     } finally {
       cell?.classList.remove('pending');
     }
@@ -219,14 +230,16 @@ export class RoutingMatrix {
   }
 
   async refresh() {
-    if (this.loading) return;
-    this.loading = true;
+    if (!this.inputCount || !this.outputCount) return;
+    const generation = this.generation;
+    const id = ++this.refreshId;
     const refreshBtn = document.getElementById('route-refresh');
     if (refreshBtn) refreshBtn.disabled = true;
 
     try {
       const data = await api.getRoutes();
-      this.setCapabilities(data);
+      if (generation !== this.generation) return;
+      if (id !== this.refreshId) return data;
       this.routes = {
         video: data.video || {},
         audio: data.audio || {},
@@ -243,16 +256,16 @@ export class RoutingMatrix {
 
       const rawEl = document.getElementById('route-raw');
       if (rawEl) rawEl.textContent = this.raw;
+      return data;
     } catch (err) {
+      if (generation !== this.generation || id !== this.refreshId) return;
       window.app?.toast(`Failed to load routes: ${err.message}`, 'error');
     } finally {
-      this.loading = false;
-      const btn = document.getElementById('route-refresh');
-      if (btn) btn.disabled = false;
+      if (refreshBtn && id === this.refreshId) refreshBtn.disabled = false;
     }
   }
 
   onShow() {
-    this.refresh();
+    if (this.inputCount) this.refresh();
   }
 }

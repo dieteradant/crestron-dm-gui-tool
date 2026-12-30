@@ -12,6 +12,7 @@ export class Header {
     this.configured = false;
     this.transport = 'ctp';
     this._autoOpenedDrawer = false;
+    this._stateVersion = 0;
     this.hostKeyProblem = null;
 
     this.tabs = [
@@ -62,20 +63,20 @@ export class Header {
           </div>
           <div class="field">
             <label class="field-label" for="conn-port">Port</label>
-            <input class="input input-port" type="number" id="conn-port" placeholder="41795">
+            <input class="input input-port" type="number" id="conn-port" min="1" max="65535" placeholder="41795">
           </div>
           <div class="field-group" id="conn-auth-fields" hidden>
             <div class="field">
               <label class="field-label" for="conn-username">Username</label>
               <input class="input input-user" type="text" id="conn-username" placeholder="admin" autocomplete="off" spellcheck="false">
             </div>
-            <div class="field">
-              <label class="field-label" for="conn-password">Password</label>
-              <input class="input input-pass" type="password" id="conn-password" placeholder="optional" autocomplete="off">
-            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="conn-password">Password</label>
+            <input class="input input-pass" type="password" id="conn-password" placeholder="optional" autocomplete="off">
           </div>
           <button class="btn btn-primary" id="conn-go">Connect</button>
-          <p class="conn-hint" id="conn-hint">CTP uses port 41795. CPU3 and newer controllers often require SSH on port 22.</p>
+          <p class="conn-hint" id="conn-hint">CTP sends passwords in cleartext. Use SSH when available.</p>
         </div>
       </div>
       <div class="host-key-alert" id="host-key-alert" role="alert" hidden>
@@ -137,6 +138,8 @@ export class Header {
     document.getElementById('conn-go').addEventListener('click', () => this.doConnect());
     document.getElementById('host-key-trust').addEventListener('click', () => this.trustHostKey());
     document.getElementById('conn-transport').addEventListener('change', (e) => {
+      document.getElementById('conn-port').value = '';
+      document.getElementById('conn-password').value = '';
       this.updateTransportFields(e.target.value);
     });
 
@@ -160,6 +163,7 @@ export class Header {
     button.setAttribute('aria-expanded', String(open));
     button.textContent = open ? 'Hide' : 'Connect';
     if (open) document.getElementById('conn-host')?.focus();
+    else document.getElementById('conn-password').value = '';
   }
 
   async doConnect() {
@@ -180,10 +184,16 @@ export class Header {
       return;
     }
 
+    const selectedPort = portValue ? Number(portValue) : defaultPort;
+    if (!Number.isInteger(selectedPort) || selectedPort < 1 || selectedPort > 65535) {
+      window.app?.toast('Port must be between 1 and 65535', 'error');
+      document.getElementById('conn-port').focus();
+      return;
+    }
     const button = document.getElementById('conn-go');
     button.disabled = true;
     try {
-      const selectedPort = portValue ? parseInt(portValue, 10) : defaultPort;
+      const version = this._stateVersion;
       const response = await api.connect({
         host,
         port: selectedPort,
@@ -192,7 +202,7 @@ export class Header {
         password,
       });
       document.getElementById('conn-port').value = selectedPort;
-      this.applyConnectionState({
+      if (this._stateVersion === version) this.applyConnectionState({
         ...response,
         connected: false,
         prompt: null,
@@ -232,10 +242,14 @@ export class Header {
   }
 
   applyConnectionState(data) {
+    this._stateVersion++;
     this.updateConnection(data.connected, data.prompt, data.configured, data.transport);
+    if (data.authProblem) document.getElementById('conn-label').textContent = data.authProblem;
     this.showHostKeyProblem(data.hostKeyProblem);
     this.onConnectionStateChange?.(data);
 
+    // Polls and WebSocket updates must not overwrite edits in the open form.
+    if (!document.getElementById('conn-settings').hidden) return;
     const transportInput = document.getElementById('conn-transport');
     const hostInput = document.getElementById('conn-host');
     const portInput = document.getElementById('conn-port');
@@ -246,9 +260,9 @@ export class Header {
       this.updateTransportFields(transportInput.value);
     }
 
-    if (hostInput && !hostInput.value && data.host) hostInput.value = data.host;
-    if (portInput && !portInput.value && data.port) portInput.value = data.port || 41795;
-    if (usernameInput && !usernameInput.value && data.username) usernameInput.value = data.username;
+    hostInput.value = data.host || '';
+    portInput.value = data.configured ? data.port : '';
+    usernameInput.value = data.username || '';
 
     // First run with no configured device: surface the form instead of an empty UI.
     if (!data.configured && !this._autoOpenedDrawer) {
@@ -260,8 +274,9 @@ export class Header {
   async pollConnection() {
     const poll = async () => {
       try {
+        const version = this._stateVersion;
         const data = await api.connection();
-        this.applyConnectionState(data);
+        if (version === this._stateVersion) this.applyConnectionState(data);
       } catch {}
     };
     await poll();

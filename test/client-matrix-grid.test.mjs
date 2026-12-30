@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  routeMatches,
   renderMatrixGrid,
   renderMatrixHeaders,
   renderMatrixRows,
@@ -48,7 +49,7 @@ test('renderMatrixRows marks the active route for the current mode', () => {
   assert.match(html, /data-in="2" data-out="1"[^>]*aria-pressed="true"/);
 });
 
-test('renderMatrixRows falls back to video routes for combined av modes', () => {
+test('renderMatrixRows requires every plane to match for combined modes', () => {
   const html = renderMatrixRows({
     inputCount: 2,
     outputCount: 1,
@@ -56,8 +57,12 @@ test('renderMatrixRows falls back to video routes for combined av modes', () => 
     mode: 'av',
   });
 
-  assert.match(html, /aria-pressed="true"/);
-  assert.equal((html.match(/class="matrix-cell active"/g) || []).length, 1);
+  assert.doesNotMatch(html, /aria-pressed="true"/);
+  const routes = { video: { 1: 2 }, audio: { 1: 2 }, usb: { 1: 1 } };
+  assert.equal(routeMatches(routes, 'av', 2, 1), true);
+  assert.equal(routeMatches(routes, 'avu', 2, 1), false);
+  routes.usb[1] = 2;
+  assert.equal(routeMatches(routes, 'avu', 2, 1), true);
 });
 
 test('renderMatrixGrid combines headers and rows', () => {

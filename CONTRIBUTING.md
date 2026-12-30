@@ -8,9 +8,10 @@ Before opening a pull request, run what CI runs:
 npm run lint
 npm test
 npm run smoke
+npm run test:browser
 ```
 
-The tests need no switcher: `test/helpers/fake-switcher.js` is a stand-in on loopback.
+The browser check uses installed Chrome by default. The tests need no switcher. `test/helpers/fake-switcher.js` is a stand-in on loopback.
 
 ## Supporting other hardware or firmware
 

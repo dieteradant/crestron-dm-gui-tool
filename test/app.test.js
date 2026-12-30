@@ -12,8 +12,8 @@ const CAPABILITIES = {
   inputCount: 8,
   outputCount: 8,
   outputSlotOffset: 8,
-  inputSlotMap: {},
-  outputSlotMap: {},
+  inputSlotMap: { 1: 1, 2: 2 },
+  outputSlotMap: { 17: 1, 18: 2, 19: 3 },
   cards: [],
   raw: { version: '', cards: '' },
   connectionId: 'ctp:10.0.0.8:41795',
@@ -58,6 +58,7 @@ async function withServer(app, run) {
   try {
     return await run(base);
   } finally {
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
 }
@@ -130,7 +131,7 @@ test('POST /api/route/:mode validates ports and ranges', async () => {
 
     const ok = await post(base, '/api/route/avu', { input: 2, output: 3 });
     assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), { success: true, raw: 'SETAVUROUTE 2 3' });
+    assert.deepEqual(await ok.json(), { success: true, raw: 'SETAVUROUTE 2 19' });
   });
 });
 
@@ -198,6 +199,11 @@ test('POST /api/connection validates and delegates to reconnectTo', async () => 
 
     const noSshUser = await post(base, '/api/connection', { host: 'sw.local', transport: 'ssh' });
     assert.equal(noSshUser.status, 400);
+
+    for (const changes of [{ port: '22x' }, { port: 65536 }, { port: [22] }, { transport: 'typo' }, { password: 'a\nb' }]) {
+      const bad = await post(base, '/api/connection', { host: 'sw.local', ...changes });
+      assert.equal(bad.status, 400);
+    }
 
     const ok = await post(base, '/api/connection', { host: ' sw.local ' });
     assert.equal(ok.status, 200);

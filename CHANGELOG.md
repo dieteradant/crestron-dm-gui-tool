@@ -2,6 +2,14 @@
 
 ## 0.0.3 Beta - unreleased
 
+- added password prompts for CTP using a separate `SWITCHER_CTP_PASSWORD` setting and stopped automatic retries after login refusal
+- added `SERVER_HOST` to allow a loopback-only listener
+- fixed paired outputs overwriting each other, mapped routing and EDID ports to installed slots, and checked route changes against the switcher's routing report
+- corrected EDID command arguments and added per-input lockout status
+- stopped late console replies from confirming the next queued command on switchers without command echo and reported explicit refusals as HTTP 422
+- preserved connection form edits during polling and discarded stale grid responses when switching devices
+- served the terminal locally, restored terminal subscriptions after reconnect, and added a browser regression test
+
 - added SSH console transport alongside raw CTP
 - UI and card inventory now size themselves from the connected chassis, adding DM-MD16x16 support
 - refreshed browser UI with design tokens and matrix usability improvements

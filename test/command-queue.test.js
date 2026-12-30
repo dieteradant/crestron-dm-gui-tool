@@ -38,6 +38,8 @@ class FakeConnection extends EventEmitter {
     }
   }
 
+  destroy() { this.drop(); }
+
   drop() {
     this.connected = false;
     this.emit('disconnected');
@@ -86,6 +88,7 @@ test('executeDetailed flags timeouts and returns the partial response', async ()
   assert.equal(result.disconnected, undefined);
   assert.equal(result.raw, 'partial data, no prompt yet');
   assert.equal(result.command, 'SLOWCMD');
+  queue.connection.receive(PROMPT);
 });
 
 test('execute() keeps the plain-string shape', async () => {
@@ -201,4 +204,31 @@ test('a late answer that arrives together with the next echo is dropped', async 
   assert.equal(settled, false);
   connection.receive(`its own answer\r\n${PROMPT}`);
   assert.equal(await next, 'its own answer');
+});
+
+test('a console without echoes drains the old prompt before sending another command', async () => {
+  const connection = new FakeConnection({ connected: true });
+  const queue = new CommandQueue(connection);
+  const slow = queue.executeDetailed('SLOW', 10);
+  const next = queue.executeConfirmed('NEXT');
+  assert.equal((await slow).timedOut, true);
+  assert.deepEqual(connection.sent, ['SLOW']);
+  connection.receive(`late\r\n${PROMPT}`);
+  assert.deepEqual(connection.sent, ['SLOW', 'NEXT']);
+  connection.receive(`own answer\r\n${PROMPT}`);
+  assert.equal(await next, 'own answer');
+});
+
+test('a missing prompt starts a fresh session without repeating the old command', async () => {
+  const connection = new FakeConnection({ connected: true });
+  const queue = new CommandQueue(connection, { drainMs: 10, flushDelayMs: 1 });
+  const reconnect = new Promise(resolve => connection.once('connected', resolve));
+  const slow = queue.executeDetailed('SLOW', 10);
+  const next = queue.execute('NEXT');
+  assert.equal((await slow).timedOut, true);
+  await reconnect;
+  await delay(20);
+  assert.deepEqual(connection.sent, ['SLOW', 'NEXT']);
+  connection.receive(`new session\r\n${PROMPT}`);
+  assert.equal(await next, 'new session');
 });

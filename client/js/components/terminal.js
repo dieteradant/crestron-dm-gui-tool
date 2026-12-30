@@ -5,10 +5,9 @@ export class TerminalPanel {
     this.term = null;
     this.fitAddon = null;
     this._initialized = false;
-    this._bufferedOutput = [];
   }
 
-  async init() {
+  init() {
     if (this._initialized) return;
     this._initialized = true;
 
@@ -29,13 +28,6 @@ export class TerminalPanel {
       this.term?.clear();
       this.term?.focus();
     });
-
-    // Buffer terminal output while loading xterm
-    const bufferHandler = this.wsClient.on('terminal', (msg) => {
-      this._bufferedOutput.push(msg.data);
-    });
-
-    await this._loadXterm();
 
     this.term = new Terminal({
       cursorBlink: true,
@@ -59,15 +51,6 @@ export class TerminalPanel {
       try { this.fitAddon.fit(); } catch {}
     });
 
-    // Remove buffer handler, set up real handler
-    bufferHandler();
-
-    // Write any buffered output
-    for (const data of this._bufferedOutput) {
-      this.term.write(data);
-    }
-    this._bufferedOutput = [];
-
     // Handle terminal input — send each keystroke to CTP
     this.term.onData((data) => {
       this.wsClient.sendTerminal(data);
@@ -79,7 +62,9 @@ export class TerminalPanel {
     });
 
     // Subscribe for terminal data
-    this.wsClient.send({ type: 'terminal-subscribe' });
+    const subscribe = () => this.wsClient.send({ type: 'terminal-subscribe' });
+    this.wsClient.on('open', subscribe);
+    subscribe();
 
     // Resize handler
     this._resizeObserver = new ResizeObserver(() => {
@@ -88,34 +73,6 @@ export class TerminalPanel {
       });
     });
     this._resizeObserver.observe(document.getElementById('terminal-container'));
-  }
-
-  async _loadXterm() {
-    if (window.Terminal) return;
-
-    const loadCSS = (href) => {
-      return new Promise((resolve) => {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = href;
-        link.onload = resolve;
-        document.head.appendChild(link);
-      });
-    };
-
-    const loadScript = (src) => {
-      return new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = src;
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-      });
-    };
-
-    await loadCSS('https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css');
-    await loadScript('https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js');
-    await loadScript('https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js');
   }
 
   onShow() {

@@ -85,3 +85,15 @@ test('buildDeviceCapabilities exposes slot maps and counts', () => {
   assert.equal(capabilities.inputSlotMap[16], 16);
   assert.equal(capabilities.outputSlotMap[32], 16);
 });
+
+test('paired streams on an 8x8 preserve all eight independent crosspoints', () => {
+  const slots = Array.from({ length: 8 }, (_, i) => 17 + i);
+  const inventory = slots.map((slot, i) =>
+    `${slot}: DMC-HDO HDMI Output Card Stream:c${i - i % 2}.${i % 2}`).join('\n');
+  const cards = parseCards(inventory, { model: 'DM-MD8x8' });
+  assert.equal(cards.outputSlotOffset, 16);
+  const caps = buildDeviceCapabilities({ cards });
+  const raw = slots.map((slot, i) =>
+    `Routing Information for Output Card at Slot ${slot}\n Video Routed From Input Card at slot ${8 - i}`).join('\n');
+  assert.deepEqual(parseRoutes(raw, caps).video, { 1: 8, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1 });
+});

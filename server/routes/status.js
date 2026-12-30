@@ -1,6 +1,6 @@
 const express = require('express');
 const { parseCards, parseEdid, parseHdcp } = require('../ctp/parser');
-const { asyncHandler, requirePositiveInt, optionalPositiveInt, safeToken } = require('../http');
+const { asyncHandler, requirePositiveInt, optionalPositiveInt, safeToken, cardSlot } = require('../http');
 
 function createRouter(commandQueue, deviceCapabilities) {
   const router = express.Router();
@@ -29,43 +29,55 @@ function createRouter(commandQueue, deviceCapabilities) {
 
   router.get('/edid/input/:port', asyncHandler(async (req, res) => {
     const port = requirePositiveInt(req.params.port, 'port');
-    const raw = await commandQueue.execute(`EDIDINputinfo ${port}`, 10000);
+    const slot = cardSlot(await deviceCapabilities.get(), 'input', port);
+    const raw = await commandQueue.execute(`EDIDINputinfo ${slot}`, 10000);
     res.json({ port, raw });
   }));
 
   router.get('/edid/output/:port', asyncHandler(async (req, res) => {
     const port = requirePositiveInt(req.params.port, 'port');
-    const raw = await commandQueue.execute(`EDIDOUTPUTinfo ${port}`, 10000);
+    const slot = cardSlot(await deviceCapabilities.get(), 'output', port);
+    const raw = await commandQueue.execute(`EDIDOUTPUTinfo ${slot} 0`, 10000);
     res.json({ port, raw });
   }));
 
   router.post('/edid/copy-tx', asyncHandler(async (req, res) => {
     const source = requirePositiveInt(req.body?.source, 'source');
     const destination = requirePositiveInt(req.body?.destination, 'destination');
-    const raw = await commandQueue.executeConfirmed(`COPYTXEDID ${source} ${destination}`);
+    const capabilities = await deviceCapabilities.get();
+    const tx = cardSlot(capabilities, 'output', source);
+    const rx = cardSlot(capabilities, 'input', destination);
+    // Primary transmitter and receiver. Mode 2 adapts to the input card.
+    const raw = await commandQueue.executeConfirmed(`COPYTXEDID ${tx} 0 ${rx} 0 2`);
     res.json({ success: true, raw });
   }));
 
   router.post('/edid/force', asyncHandler(async (req, res) => {
     const port = optionalPositiveInt(req.body?.port, 'port');
-    const raw = await commandQueue.executeConfirmed(`FORCESENTEDId${port ? ' ' + port : ''}`);
+    const slot = port && cardSlot(await deviceCapabilities.get(), 'input', port);
+    const raw = await commandQueue.executeConfirmed(slot ? `FORCESENTEDId ${slot} 0` : 'FORCESENTEDId');
     res.json({ success: true, raw });
   }));
 
   router.post('/edid/force-default', asyncHandler(async (req, res) => {
     const port = optionalPositiveInt(req.body?.port, 'port');
-    const raw = await commandQueue.executeConfirmed(`FORCEDEFAULTEDID${port ? ' ' + port : ''}`);
+    const slot = port && cardSlot(await deviceCapabilities.get(), 'input', port);
+    const raw = await commandQueue.executeConfirmed(slot ? `FORCEDEFAULTEDID ${slot} 0 0` : 'FORCEDEFAULTEDID');
     res.json({ success: true, raw });
   }));
 
   router.get('/edid/lockout', asyncHandler(async (req, res) => {
-    const raw = await commandQueue.executeConfirmed('GETEDIDLOCKOUT', 'The switcher did not answer');
+    const port = optionalPositiveInt(req.query.port, 'port');
+    const slot = port && cardSlot(await deviceCapabilities.get(), 'input', port);
+    const raw = await commandQueue.executeConfirmed(slot ? `GETEDIDLOCKOUT ${slot}` : 'GETEDIDLOCKOUT', 'The switcher did not answer');
     res.json({ raw });
   }));
 
   router.post('/edid/lockout', asyncHandler(async (req, res) => {
     const state = safeToken(req.body?.state, 'state');
-    const raw = await commandQueue.executeConfirmed(`SETEDIDLOCKOUT ${state}`);
+    const port = optionalPositiveInt(req.body?.port, 'port');
+    const slot = port && cardSlot(await deviceCapabilities.get(), 'input', port);
+    const raw = await commandQueue.executeConfirmed(slot ? `SETEDIDLOCKOUT ${slot} ${state}` : `SETEDIDLOCKOUT ${state}`);
     res.json({ success: true, raw });
   }));
 

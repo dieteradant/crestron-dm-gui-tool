@@ -32,15 +32,19 @@ function normalizeConnectionConfig(input = {}, fallback = {}) {
   const fallbackPort = transport === fallbackTransport ? fallback.port : null;
   const hostSource = input.host ?? fallback.host;
   const usernameSource = transport === 'ssh' ? (input.username ?? fallback.username) : '';
-  const passwordSource = transport === 'ssh'
-    ? (Object.prototype.hasOwnProperty.call(input, 'password') ? input.password : fallback.password)
-    : '';
+  // A password belongs to one login. Never forward it to a new endpoint.
+  const host = typeof hostSource === 'string' ? hostSource.trim() : '';
+  const username = typeof usernameSource === 'string' ? usernameSource.trim() : '';
+  const port = parsePort(input.port, transport, fallbackPort);
+  const sameLogin = host === fallback.host && port === fallback.port
+    && transport === fallbackTransport && username === fallback.username;
+  const passwordSource = Object.hasOwn(input, 'password') ? input.password : sameLogin ? fallback.password : '';
 
   return {
-    host: typeof hostSource === 'string' ? hostSource.trim() : '',
-    port: parsePort(input.port, transport, fallbackPort),
+    host,
+    port,
     transport,
-    username: typeof usernameSource === 'string' ? usernameSource.trim() : '',
+    username,
     password: passwordSource == null ? '' : String(passwordSource),
   };
 }

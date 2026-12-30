@@ -32,7 +32,7 @@ Current release line: `0.0.3 Beta`
 - Video, audio, USB, AV, and AVU routing controls
 - Card, status, EDID, HDCP, network, and system views
 - Error log and reboot actions
-- Raw terminal panel for direct console commands
+- Raw terminal panel for direct console commands, served locally without a CDN
 - Browser UI with live connection status
 
 ## Security Model
@@ -79,6 +79,8 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 | `SWITCHER_PORT` | No | `41795` for `ctp`, `22` for `ssh` | Port used for the switcher connection. |
 | `SWITCHER_USERNAME` | No | empty | SSH username. Required when `SWITCHER_TRANSPORT=ssh`. |
 | `SWITCHER_PASSWORD` | No | empty | SSH password. Leave blank if the device accepts an empty password. |
+| `SWITCHER_CTP_PASSWORD` | No | empty | Only for a CTP console that asks for a password. CTP sends it in cleartext. |
+| `SERVER_HOST` | No | all interfaces | Set to `127.0.0.1` for access only from the same computer. |
 | `SERVER_PORT` | No | `3000` | Local port for the Node.js web server. |
 | `KNOWN_HOSTS_FILE` | No | `.known-hosts.json` in the app folder | Where the SSH host keys of known switchers are kept. |
 | `ALLOWED_ORIGINS` | No | empty | Comma-separated extra addresses the UI is opened from, such as `https://av.example.com`. Only needed behind a reverse proxy that changes the `Host` header. |
@@ -87,6 +89,10 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 
 - Start disconnected if you do not want any default device assumptions in the repo or runtime.
 - Use the `Connect` control in the header to point the UI at a different device without restarting the server.
+- Leave the port blank to use the selected transport's default. When CTP asks for a password, enter it in the connection form or supply `SWITCHER_CTP_PASSWORD` through the server environment. The app keeps the SSH password separate. If login fails, check the settings and use **Connect** to try again.
+- The routing grid uses port numbers. For example, on an 8×8 chassis with output slots 17–24, select output 1 for slot 17. The server looks up installed cards before routing and refuses missing or ambiguous mappings.
+- After a route change the grid checks the switcher's routing report. Combined modes require every selected signal to match. A missing reply can mean a change took effect without confirmation. Check the grid before retrying.
+- The EDID panel uses the selected input for lockout status. Copy uses transmitter and receiver 0 with adaptation mode 2. Force Default selects preset 0. Check your firmware's command help before changing EDID.
 - CPU3 and newer platforms may require `SSH` on port `22` instead of raw CTP on `41795`.
 - If a switcher's SSH key changes, for example after it was replaced or reset, the app refuses to connect and shows both keys. Choose `Trust new key` only if you expected the change.
 - SSH still requires a username even when the target is configured for an empty password. This app supports blank SSH passwords, but it does not assume anonymous SSH.
@@ -100,11 +106,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add support for other hardware
 - `npm test` runs the unit and API tests with the built-in Node test runner.
 - `npm run lint` checks the codebase with ESLint.
 - `npm run smoke` verifies that the server starts without a configured switcher.
-- CI runs lint and the full test suite on Node.js 18 and 22 for every push and pull request.
+- `npm run test:browser` runs a headless browser against local CTP and SSH stand-ins. It uses installed Google Chrome by default. To use Playwright Chromium, run `npx playwright install chromium` and set `BROWSER_CHANNEL=chromium`.
+- CI runs unit and startup tests on Node.js 18 and 22, plus lint and the browser test on Node.js 22.
 
 ## Known Limitations
 
-- Other hardware families or firmware versions may return different output formats.
+- Other hardware families or firmware versions may return different output formats. The app recognizes common command refusals, including `Bad or Incomplete Command`. Only the routing grid verifies the resulting crosspoints.
+- The raw terminal shares the console with API commands. Finish interactive commands before using the other panels. Some switchers do not echo typing.
 - Dynamic sizing assumes the switcher reports model and card inventory consistently with the current DM-MD command set.
 - Failed SSH authentication can trigger controller-side IP blocking on CPU3 and newer systems. Avoid repeated credential guesses from the same host.
 - There is no multi-user coordination, access control, or audit trail.

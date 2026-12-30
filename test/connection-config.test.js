@@ -47,3 +47,12 @@ test('normalizeConnectionConfig does not carry a stale ctp port into ssh', () =>
   assert.equal(config.transport, 'ssh');
   assert.equal(config.username, 'crestron');
 });
+
+test('login secrets stay with the same host, port, user and transport', () => {
+  const original = normalizeConnectionConfig({ host: 'switch.local', transport: 'ssh', username: 'test', password: 'example' });
+  for (const change of [{ host: 'another.local' }, { port: 2222 }, { username: 'other' }, { transport: 'ctp' }]) {
+    assert.equal(normalizeConnectionConfig(change, original).password, '');
+  }
+  assert.equal(normalizeConnectionConfig({}, original).password, original.password);
+  assert.equal(normalizeConnectionConfig({ password: '' }, original).password, '');
+});

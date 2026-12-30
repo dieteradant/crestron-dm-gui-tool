@@ -18,10 +18,8 @@ class CommandQueue {
     this._connectWaitMs = options.connectWaitMs ?? DEFAULT_CONNECT_WAIT_MS;
     this._flushDelayMs = options.flushDelayMs ?? DEFAULT_FLUSH_DELAY_MS;
     this._maxTimeoutMs = options.maxTimeoutMs ?? Infinity;
-    // Whether this device echoes commands, and whether the answer to a command
-    // that timed out may still be on its way.
-    this._deviceEchoes = false;
-    this._lateAnswerPossible = false;
+    this._drainMs = options.drainMs ?? 1000;
+    this._drainTimer = null;
     this._responseBuffer = '';
     this._current = null;
 
@@ -33,8 +31,12 @@ class CommandQueue {
     // The connection owns prompt detection; its 'prompt' event is the single
     // completion signal for the in-flight command.
     this.connection.on('prompt', () => {
+      if (this._drainTimer) {
+        this._clearDrain();
+        this._processNext();
+        return;
+      }
       if (!this.busy) return;
-      if (this._dropLateAnswer()) return;
       this._finish({ timedOut: false });
     });
 
@@ -42,6 +44,7 @@ class CommandQueue {
     // arrived so callers aren't stuck waiting out the full timeout. Queued
     // commands get a bounded wait for the reconnect instead of hanging.
     this.connection.on('disconnected', () => {
+      this._clearDrain();
       if (this.busy) {
         this._finish({ timedOut: false, disconnected: true });
       }
@@ -53,11 +56,12 @@ class CommandQueue {
     // Pointing the app at another device refuses everything meant for the
     // previous one, so a route change can't land on the wrong switcher.
     this.connection.on('retarget', () => this._cancelAll());
+    this.connection.on('auth-problem', () => this._cancelAll(this.connection.authProblem));
+    this.connection.on('host-key-changed', () => this._cancelAll('The SSH host key changed'));
 
     // When connection comes up, flush any queued commands
     this.connection.on('connected', () => {
-      this._deviceEchoes = false;
-      this._lateAnswerPossible = false;
+      this._clearDrain();
       if (!this.busy && this.queue.length > 0) {
         setTimeout(() => {
           // A command that arrived in the meantime has already started the queue.
@@ -80,6 +84,9 @@ class CommandQueue {
     if (typeof command !== 'string' || command.trim() === '') {
       return Promise.reject(httpError(400, 'command required'));
     }
+    if (this.connection.authProblem || this.connection.hostKeyProblem) {
+      return Promise.reject(httpError(503, this.connection.authProblem || 'The SSH host key changed'));
+    }
     if (!this.connection.isConfigured) {
       return Promise.reject(httpError(503, 'No switcher configured'));
     }
@@ -101,16 +108,27 @@ class CommandQueue {
   // For commands that change something, or whose silence could be mistaken for
   // good news: resolves with the response text only when the switcher finished
   // answering.
-  async executeConfirmed(command, unconfirmedMessage = UNCONFIRMED_CHANGE) {
-    const result = await this.executeDetailed(command);
-    if (result.timedOut || result.disconnected) throw httpError(504, unconfirmedMessage);
+  async executeConfirmed(command, unconfirmedMessage = UNCONFIRMED_CHANGE, { reboot = false } = {}) {
+    const result = await this.executeDetailed(command, reboot ? 3000 : DEFAULT_TIMEOUT_MS);
+    if (!reboot && (result.timedOut || result.disconnected)) throw httpError(504, unconfirmedMessage);
+    // A prompt only means the switcher finished answering. Some firmware
+    // returns a usage line instead of an explicit error for missing arguments.
+    const verb = command.split(' ')[0].toUpperCase();
+    const refusal = result.raw.split(/[\r\n]+/).map(line => line.trim()).find(line =>
+      /^(?:bad or incomplete command|invalid|unknown command|access denied|permission denied|error|failed|not supported)\b/i.test(line)
+      || (line.toUpperCase().startsWith(verb + ' ') && /\[|\binputSlotId\b/i.test(line)));
+    if (refusal) throw httpError(422, `Switcher refused ${verb}: ${refusal}`);
     return result.raw;
   }
 
   async executeBatch(commands, timeoutMs = DEFAULT_TIMEOUT_MS) {
     const results = [];
     for (const cmd of commands) {
-      results.push(await this.execute(cmd, timeoutMs));
+      const result = await this.executeDetailed(cmd, timeoutMs);
+      if (result.disconnected || result.timedOut) {
+        throw httpError(504, `The switcher did not finish answering ${cmd}`);
+      }
+      results.push(result.raw);
     }
     return results;
   }
@@ -124,7 +142,8 @@ class CommandQueue {
     }, this._connectWaitMs);
   }
 
-  _cancelAll() {
+  _cancelAll(message = 'Switched to another device before this command finished') {
+    this._clearDrain();
     const items = this._current ? [this._current, ...this.queue] : [...this.queue];
     this.queue = [];
     this._current = null;
@@ -133,11 +152,12 @@ class CommandQueue {
     for (const item of items) {
       clearTimeout(item.waitTimer);
       clearTimeout(item.timeoutTimer);
-      item.reject(httpError(503, 'Switched to another device before this command finished'));
+      item.reject(httpError(503, message));
     }
   }
 
   _processNext() {
+    if (this._drainTimer) return;
     if (this.queue.length === 0) {
       this.busy = false;
       return;
@@ -173,8 +193,7 @@ class CommandQueue {
     if (!item) return;
     this._current = null;
     clearTimeout(item.timeoutTimer);
-    this._lateAnswerPossible = timedOut;
-    if (this._responseBuffer.includes(item.command)) this._deviceEchoes = true;
+    this.busy = false;
 
     const result = {
       raw: this._cleanResponse(this._stripPrompt(this._responseBuffer), item.command),
@@ -184,19 +203,22 @@ class CommandQueue {
     if (disconnected) result.disconnected = true;
 
     item.resolve(result);
+    if (timedOut) {
+      // Echo timing varies by firmware. Do not send anything else until the
+      // old prompt arrives or we have a clean session on the same device.
+      this._drainTimer = setTimeout(() => {
+        this._drainTimer = null;
+        this.connection.destroy();
+        this.connection.connect();
+      }, this._drainMs);
+      return;
+    }
     this._processNext();
   }
 
-  // After a timeout, a prompt without the current command's echo ends the answer
-  // to the earlier command. It must not count as the answer to this one. This
-  // can't tell them apart on a device that echoes input while still busy.
-  _dropLateAnswer() {
-    if (!this._lateAnswerPossible || !this._deviceEchoes) return false;
-    const echo = this._responseBuffer.indexOf(this._current.command);
-    // Both can arrive in one chunk, so the prompt has to come after the echo.
-    if (echo !== -1 && this._responseBuffer.includes(this.connection.promptPattern, echo)) return false;
-    this._responseBuffer = echo === -1 ? '' : this._responseBuffer.slice(echo);
-    return true;
+  _clearDrain() {
+    clearTimeout(this._drainTimer);
+    this._drainTimer = null;
   }
 
   _stripPrompt(raw) {
