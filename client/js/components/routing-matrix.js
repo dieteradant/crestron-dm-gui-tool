@@ -1,6 +1,6 @@
 import { api } from '../lib/api.js';
-import { emptyState } from '../lib/ui.js';
-import { renderMatrixGrid, routeMatches } from '../lib/matrix-grid.mjs';
+import { icon } from '../lib/icons.mjs';
+import { renderMatrixGrid, renderOutputRows, routeMatches } from '../lib/matrix-grid.mjs';
 
 const MODES = [
   { id: 'video', label: 'Video' },
@@ -23,7 +23,8 @@ export class RoutingMatrix {
     this.inputCount = 0;
     this.outputCount = 0;
     this.model = null;
-    this._eventsBound = false;
+    this.pending = new Map();
+    this.resizeObserver = new ResizeObserver(() => this.updateScrollHint());
 
     this.setCapabilities(capabilities);
     this.render();
@@ -42,6 +43,7 @@ export class RoutingMatrix {
 
     if (changed) {
       this.generation++;
+      this.pending.clear();
       this.routes = { video: {}, audio: {}, usb: {} };
       this.raw = '';
       this.lastUpdated = null;
@@ -53,39 +55,73 @@ export class RoutingMatrix {
   }
 
   render() {
+    this.resizeObserver.disconnect();
     const hasMatrix = this.inputCount > 0 && this.outputCount > 0;
 
+    if (!hasMatrix) {
+      this.el.innerHTML = '<div class="empty-state" role="status">Reading switcher model and card inventory…</div>';
+      return;
+    }
     this.el.innerHTML = `
-      <div class="routing-controls">
-        <div class="segmented" role="group" aria-label="Routing mode" id="route-mode">
-          ${MODES.map((m) => `
-            <button type="button" class="segmented-btn" data-mode="${m.id}" aria-pressed="${m.id === this.mode}">${m.label}</button>
-          `).join('')}
-        </div>
-        <button class="btn btn-secondary btn-sm" id="route-refresh">Refresh</button>
-        <button class="btn btn-ghost btn-sm" id="route-density" aria-pressed="${this.compact}">Compact</button>
-        <button class="btn btn-ghost btn-sm" id="route-raw-toggle" aria-expanded="false" aria-controls="route-raw">Raw</button>
-        <span class="spacer"></span>
-        <div class="matrix-legend">
-          <span class="legend-item"><span class="legend-swatch is-active"></span>Routed</span>
-          <span class="legend-item"><span class="legend-swatch is-pending"></span>Pending</span>
-          <span class="legend-item" id="route-updated"></span>
+      <div class="route-heading">
+        <h1>Routing matrix <span>${this.inputCount} × ${this.outputCount}</span></h1>
+        <div class="btn-row">
+          <span id="route-updated"></span>
+          <button class="btn" id="route-refresh" aria-label="Refresh routes">${icon('refresh')}<span>Refresh</span></button>
         </div>
       </div>
-      ${hasMatrix ? `
-        <div class="matrix-wrapper">
-          <div class="matrix${this.compact ? ' is-compact' : ''}" id="routing-grid" role="grid"
-               aria-label="Routing matrix" style="grid-template-columns: var(--label-width) repeat(${this.outputCount}, var(--cell-size));">
-            ${renderMatrixGrid(this)}
+      <div id="route-warning" class="error-msg" role="status" hidden></div>
+      <div class="routing-workspace${this.compact ? ' is-compact' : ''}" style="--outputs:${this.outputCount}">
+        <div class="routing-board">
+          <div class="routing-controls">
+            <div class="segmented" role="group" aria-label="Routing mode" id="route-mode">
+              ${MODES.map(m => `
+                <button type="button" class="segmented-btn" data-mode="${m.id}" aria-pressed="${m.id === this.mode}">
+                  ${['video', 'audio', 'usb'].includes(m.id) ? icon(m.id, 16) : ''}${m.label}
+                </button>`).join('')}
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-ghost" id="route-density" aria-label="Compact grid" aria-pressed="${this.compact}" title="Compact grid">${icon('compact')}<span>Compact</span></button>
+              <button class="btn btn-ghost" id="route-raw-toggle" aria-label="Raw response" title="Raw response" aria-expanded="false" aria-controls="route-raw">${icon('raw')}<span>Raw</span></button>
+            </div>
           </div>
+          <p class="scroll-hint" hidden>Scroll sideways to see all outputs</p>
+          <div class="matrix-wrapper">
+            <div class="matrix" id="routing-grid" role="grid" aria-label="Routing matrix" aria-multiselectable="true">
+              ${renderMatrixGrid(this)}
+            </div>
+          </div>
+          <div class="matrix-legend">
+            <span class="legend-item"><span class="legend-swatch is-active">${icon('check', 12)}</span>Routed</span>
+            <span class="legend-item"><span class="legend-swatch is-pending"></span>Pending</span>
+            <span class="keyboard-hint">Arrow keys to move · Enter to route</span>
+          </div>
+          <div class="raw-output" id="route-raw" tabindex="0" aria-label="Raw routing response" hidden></div>
         </div>
-      ` : emptyState('No routing grid yet', 'Connect to a switcher to load inputs and outputs.')}
-      <div class="raw-output raw-output-below" id="route-raw" hidden></div>
+        <aside class="output-summary">
+          <h2>Output routes</h2>
+          <table aria-label="Input sources by output">
+            <thead><tr><th>Output</th><th>Video</th><th>Audio</th><th>USB</th></tr></thead>
+            <tbody>${renderOutputRows(this)}</tbody>
+          </table>
+          <p></p>
+        </aside>
+      </div>
     `;
 
-    const rawEl = document.getElementById('route-raw');
-    if (rawEl) rawEl.textContent = this.raw;
+    this.resizeObserver.observe(this.el.querySelector('.matrix-wrapper'));
+    this.el.querySelector('#route-raw').textContent = this.raw;
     this._renderTimestamp();
+  }
+
+  showInventoryMessage(message) {
+    const status = this.el.querySelector('.empty-state');
+    if (status) status.textContent = message;
+  }
+
+  updateScrollHint() {
+    const wrapper = this.el.querySelector('.matrix-wrapper');
+    if (wrapper) this.el.querySelector('.scroll-hint').hidden = wrapper.scrollWidth <= wrapper.clientWidth;
   }
 
   _renderTimestamp() {
@@ -97,9 +133,6 @@ export class RoutingMatrix {
   }
 
   bindEvents() {
-    if (this._eventsBound) return;
-    this._eventsBound = true;
-
     this.el.addEventListener('click', async (event) => {
       const cell = event.target.closest('.matrix-cell');
       if (cell) {
@@ -127,9 +160,9 @@ export class RoutingMatrix {
       if (target.id === 'route-density') {
         this.compact = !this.compact;
         target.setAttribute('aria-pressed', String(this.compact));
-        const grid = document.getElementById('routing-grid');
-        grid?.classList.toggle('is-compact', this.compact);
+        this.el.querySelector('.routing-workspace').classList.toggle('is-compact', this.compact);
         this.updateGrid();
+        this.updateScrollHint();
       }
 
       if (target.id === 'route-raw-toggle') {
@@ -137,6 +170,7 @@ export class RoutingMatrix {
         if (raw) {
           raw.hidden = !raw.hidden;
           target.setAttribute('aria-expanded', String(!raw.hidden));
+          if (!raw.hidden) raw.focus();
         }
       }
     });
@@ -148,15 +182,27 @@ export class RoutingMatrix {
       this._setCrosshair(parseInt(cell.dataset.in, 10), parseInt(cell.dataset.out, 10));
     });
 
-    this.el.addEventListener('pointerleave', () => this._setCrosshair(null, null));
+    this.el.addEventListener('pointerout', e => {
+      if (e.target.closest('.matrix-cell') && !e.relatedTarget?.closest?.('.matrix-cell')) this._setCrosshair(null, null);
+    });
+    this.el.addEventListener('focusout', () => this._setCrosshair(null, null));
 
     this.el.addEventListener('focusin', (event) => {
       const cell = event.target.closest('.matrix-cell');
       if (!cell) return;
+      const previous = this.el.querySelector('.matrix-cell[tabindex="0"]');
+      if (previous) previous.tabIndex = -1;
+      cell.tabIndex = 0;
       this._setCrosshair(parseInt(cell.dataset.in, 10), parseInt(cell.dataset.out, 10));
     });
 
     this.el.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && event.target.id === 'route-raw') {
+        const toggle = this.el.querySelector('#route-raw-toggle');
+        toggle.click();
+        toggle.focus();
+        return;
+      }
       const cell = event.target.closest('.matrix-cell');
       if (!cell) return;
       const deltas = {
@@ -173,10 +219,7 @@ export class RoutingMatrix {
       const output = Math.min(Math.max(parseInt(cell.dataset.out, 10) + delta[1], 1), this.outputCount);
       const next = this.el.querySelector(`.matrix-cell[data-in="${input}"][data-out="${output}"]`);
       if (!next) return;
-      cell.tabIndex = -1;
-      next.tabIndex = 0;
       next.focus();
-      this._setCrosshair(input, output);
     });
   }
 
@@ -187,6 +230,7 @@ export class RoutingMatrix {
 
     this.el.querySelectorAll(`.matrix-cell[data-in="${input}"], .matrix-cell[data-out="${output}"]`)
       .forEach((el) => el.classList.add('is-crosshair'));
+    this.el.querySelector(`.output-summary tr[data-out="${output}"]`)?.classList.add('is-highlight');
     this.el.querySelector(`.matrix-label[data-in="${input}"]`)?.classList.add('is-highlight');
     this.el.querySelector(`.matrix-header[data-out="${output}"]`)?.classList.add('is-highlight');
   }
@@ -203,6 +247,8 @@ export class RoutingMatrix {
     const mode = this.mode;
     const generation = this.generation;
     const label = `IN ${input} \u2192 OUT ${output} (${mode})`;
+    if (this.pending.has(output)) return;
+    this.pending.set(output, input);
     cell?.classList.add('pending');
     try {
       await routeFns[mode]();
@@ -219,14 +265,28 @@ export class RoutingMatrix {
       window.app?.toast(`${label}: ${err.message}`, 'error');
       if (err.unconfirmed) await this.refresh();
     } finally {
-      cell?.classList.remove('pending');
+      if (generation === this.generation) {
+        this.pending.delete(output);
+        this.el.querySelector(`.pending[data-out="${output}"]`)?.classList.remove('pending');
+      }
     }
   }
 
   updateGrid() {
     const grid = document.getElementById('routing-grid');
     if (!grid) return;
+    const current = grid.querySelector('[tabindex="0"]');
+    const focused = current === document.activeElement;
     grid.innerHTML = renderMatrixGrid(this);
+    this.el.querySelector('.output-summary tbody').innerHTML = renderOutputRows(this);
+    const findCell = (input, output) => grid.querySelector(`[data-in="${input}"][data-out="${output}"]`);
+    for (const [output, input] of this.pending) findCell(input, output)?.classList.add('pending');
+    if (current) {
+      grid.querySelector('[tabindex="0"]').tabIndex = -1;
+      const next = findCell(current.dataset.in, current.dataset.out);
+      next.tabIndex = 0;
+      if (focused) next.focus({ preventScroll: true });
+    }
   }
 
   async refresh() {
@@ -235,6 +295,9 @@ export class RoutingMatrix {
     const id = ++this.refreshId;
     const refreshBtn = document.getElementById('route-refresh');
     if (refreshBtn) refreshBtn.disabled = true;
+    const summaryNote = this.el.querySelector('.output-summary p');
+    if (!this.lastUpdated) summaryNote.textContent = 'Reading routes…';
+    const warning = document.getElementById('route-warning');
 
     try {
       const data = await api.getRoutes();
@@ -247,19 +310,21 @@ export class RoutingMatrix {
       };
       this.raw = data.raw || '';
       this.lastUpdated = new Date();
+      summaryNote.textContent = '—  No route reported';
       this.updateGrid();
       this._renderTimestamp();
 
-      if (data.timedOut) {
-        window.app?.toast('Switcher response was incomplete — the grid may be out of date', 'error');
-      }
+      warning.hidden = !data.timedOut;
+      warning.textContent = data.timedOut ? 'Incomplete switcher response. Refresh to check the latest routes.' : '';
 
       const rawEl = document.getElementById('route-raw');
       if (rawEl) rawEl.textContent = this.raw;
       return data;
     } catch (err) {
       if (generation !== this.generation || id !== this.refreshId) return;
-      window.app?.toast(`Failed to load routes: ${err.message}`, 'error');
+      if (!this.lastUpdated) summaryNote.textContent = 'Routes unavailable';
+      warning.hidden = false;
+      warning.textContent = `Could not refresh routes. ${err.message}`;
     } finally {
       if (refreshBtn && id === this.refreshId) refreshBtn.disabled = false;
     }

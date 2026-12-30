@@ -1,3 +1,4 @@
+import { icon } from '../lib/icons.mjs';
 import { api } from '../lib/api.js';
 import { escapeHtml, emptyState, errorState, skeletonRows } from '../lib/ui.js';
 
@@ -11,14 +12,14 @@ export class NetworkPanel {
     this.el.innerHTML = `
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Network Configuration</span>
-          <button class="btn btn-secondary btn-sm" id="net-refresh">Refresh</button>
+          <h1 class="section-title">Network settings</h1>
+          <button class="btn btn-secondary btn-sm" id="net-refresh">${icon('refresh')}Refresh</button>
         </div>
         <div id="net-info">${skeletonRows(3)}</div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Raw Ethernet Status</span>
+          <h2 class="section-title">Ethernet status</h2>
         </div>
         <div class="raw-output" id="net-raw"></div>
       </div>
@@ -34,8 +35,8 @@ export class NetworkPanel {
     try {
       const data = await api.getNetwork();
       const fields = [
-        { label: 'IP Address', value: data.ip },
-        { label: 'Subnet Mask', value: data.mask },
+        { label: 'IP address', value: data.ip },
+        { label: 'Subnet mask', value: data.mask },
         { label: 'Gateway', value: data.gateway },
         { label: 'DHCP', value: data.dhcp },
         { label: 'Hostname', value: data.hostname },

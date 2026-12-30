@@ -1,3 +1,4 @@
+import { icon } from '../lib/icons.mjs';
 import { api } from '../lib/api.js';
 import { escapeHtml, emptyState, errorState, skeletonRows } from '../lib/ui.js';
 
@@ -11,8 +12,8 @@ export class StatusPanel {
     this.el.innerHTML = `
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Card Inventory</span>
-          <button class="btn btn-secondary btn-sm" id="status-refresh">Refresh</button>
+          <h1 class="section-title">Card inventory</h1>
+          <button class="btn btn-secondary btn-sm" id="status-refresh">${icon('refresh')}Refresh</button>
         </div>
         <div class="section-subtitle">Input cards</div>
         <div id="input-cards-table">${skeletonRows(3)}</div>
@@ -23,7 +24,7 @@ export class StatusPanel {
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">DM Info</span>
+          <h2 class="section-title">DM diagnostics</h2>
           <div class="btn-row">
             <button class="btn btn-secondary btn-sm" id="topology-refresh">Topology</button>
             <button class="btn btn-secondary btn-sm" id="endpoints-refresh">Endpoints</button>
@@ -52,12 +53,12 @@ export class StatusPanel {
           <tbody>
             ${cards.map((c) => `
               <tr>
-                <td>${escapeHtml(c.slot)}</td>
-                <td>${escapeHtml(c.portNum ?? '-')}</td>
+                <td data-label="Slot">${escapeHtml(c.slot)}</td>
+                <td data-label="Port">${escapeHtml(c.portNum ?? '-')}</td>
                 <td class="cell-strong">${escapeHtml(c.type)}</td>
                 <td>${escapeHtml(c.description || '')}</td>
-                <td class="cell-dim">${escapeHtml(c.firmware || '-')}</td>
-                <td class="cell-dim">${escapeHtml(c.stream || '-')}</td>
+                <td class="cell-dim" data-label="Firmware">${escapeHtml(c.firmware || '-')}</td>
+                <td class="cell-dim" data-label="Stream">${escapeHtml(c.stream || '-')}</td>
               </tr>
             `).join('')}
           </tbody>

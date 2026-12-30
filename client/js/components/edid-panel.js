@@ -1,3 +1,4 @@
+import { icon } from '../lib/icons.mjs';
 import { api } from '../lib/api.js';
 import { emptyState } from '../lib/ui.js';
 
@@ -44,30 +45,30 @@ export class EdidPanel {
     this.el.innerHTML = `
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">EDID Overview</span>
+          <h1 class="section-title">EDID overview</h1>
           <div class="btn-row">
-            <button class="btn btn-secondary btn-sm" id="edid-refresh">Refresh</button>
+            <button class="btn btn-secondary btn-sm" id="edid-refresh">${icon('refresh')}Refresh</button>
           </div>
         </div>
         <div class="raw-output" id="edid-overview">Loading...</div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Input EDID Info</span>
+          <h2 class="section-title">Input EDID</h2>
         </div>
         <div class="port-grid">${this._renderPortButtons('in', this.inputCount)}</div>
         <div class="raw-output" id="edid-input-detail" hidden></div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Output EDID Info</span>
+          <h2 class="section-title">Output EDID</h2>
         </div>
         <div class="port-grid">${this._renderPortButtons('out', this.outputCount)}</div>
         <div class="raw-output" id="edid-output-detail" hidden></div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">EDID Actions</span>
+          <h2 class="section-title">EDID actions</h2>
         </div>
         <div class="form-row">
           <div class="field">
@@ -85,9 +86,9 @@ export class EdidPanel {
             <label class="field-label" for="edid-force-port">Input</label>
             <select class="select" id="edid-force-port">${this._renderPortOptions('IN', this.inputCount)}</select>
           </div>
-          <button class="btn btn-secondary" id="edid-lockout-btn">Lockout Status</button>
-          <button class="btn btn-secondary" id="edid-force-default-btn">Force Default</button>
-          <button class="btn btn-secondary" id="edid-force-sent-btn">Force Sent</button>
+          <button class="btn btn-secondary" id="edid-lockout-btn">Lockout status</button>
+          <button class="btn btn-secondary" id="edid-force-default-btn">Force default</button>
+          <button class="btn btn-secondary" id="edid-force-sent-btn">Force sent</button>
         </div>
       </div>
     `;

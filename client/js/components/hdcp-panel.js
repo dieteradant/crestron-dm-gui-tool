@@ -1,3 +1,4 @@
+import { icon } from '../lib/icons.mjs';
 import { api } from '../lib/api.js';
 
 export class HdcpPanel {
@@ -10,8 +11,8 @@ export class HdcpPanel {
     this.el.innerHTML = `
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">HDCP Status</span>
-          <button class="btn btn-secondary btn-sm" id="hdcp-refresh">Refresh</button>
+          <h1 class="section-title">HDCP status</h1>
+          <button class="btn btn-secondary btn-sm" id="hdcp-refresh">${icon('refresh')}Refresh</button>
         </div>
         <div class="section-subtitle">Raw HDCP report from the connected chassis.</div>
         <div class="raw-output" id="hdcp-output">Loading...</div>

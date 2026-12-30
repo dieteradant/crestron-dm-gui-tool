@@ -5,6 +5,7 @@ const APP_URL = process.env.APP_URL || 'http://127.0.0.1:4010';
 const OUTPUT_DIR = path.join(__dirname, '..', 'docs', 'assets');
 const OUTPUT_PATHS = {
   routing: path.join(OUTPUT_DIR, 'app-screenshot.png'),
+  phone: path.join(OUTPUT_DIR, 'phone-screenshot.png'),
   status: path.join(OUTPUT_DIR, 'status-screenshot.png'),
   system: path.join(OUTPUT_DIR, 'system-screenshot.png')
 };
@@ -94,37 +95,34 @@ const errorsPayload = {
   ].join('\n')
 };
 
-async function updateQueueIndicator(page, text) {
-  await page.evaluate((value) => {
-    const queue = document.getElementById('queue-indicator');
-    if (queue) queue.textContent = value;
-  }, text);
-}
-
 async function captureRouting(page) {
   await page.click('.nav-tab[data-tab="routing"]');
   await page.waitForSelector('.matrix-cell.active');
-  await updateQueueIndicator(page, '8x8 routing overview');
+  await page.mouse.move(1, 1);
   await page.locator('#app').screenshot({ path: OUTPUT_PATHS.routing });
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#app').screenshot({ path: OUTPUT_PATHS.phone });
+  await page.setViewportSize(desktop);
 }
 
 async function captureStatus(page) {
   await page.click('.nav-tab[data-tab="status"]');
   await page.waitForSelector('#input-cards-table .data-table');
-  await updateQueueIndicator(page, 'card inventory and DM overview');
+  await page.mouse.move(1, 1);
   await page.locator('#app').screenshot({ path: OUTPUT_PATHS.status });
 }
 
 async function captureSystem(page) {
   await page.click('.nav-tab[data-tab="system"]');
   await page.waitForSelector('#sys-info .info-item');
-  await page.waitForSelector('#err-log');
-  await updateQueueIndicator(page, 'system details and error log');
+  await page.locator('#err-log').getByText('No active faults', { exact: false }).waitFor();
+  await page.mouse.move(1, 1);
   await page.locator('#app').screenshot({ path: OUTPUT_PATHS.system });
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
   const page = await browser.newPage({
     viewport: { width: 1440, height: 980 },
     colorScheme: 'dark',

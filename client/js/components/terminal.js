@@ -14,7 +14,7 @@ export class TerminalPanel {
     this.el.innerHTML = `
       <div class="terminal-panel">
         <div class="terminal-bar">
-          <span class="section-title">Console</span>
+          <h1 class="section-title">Console</h1>
           <div class="btn-row">
             <span class="badge badge-warn">Raw device access</span>
             <button class="btn btn-ghost btn-sm" id="terminal-clear">Clear</button>
@@ -34,10 +34,10 @@ export class TerminalPanel {
       fontSize: 14,
       fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace",
       theme: {
-        background: '#0a0a1a',
+        background: '#0c0f12',
         foreground: '#eee',
-        cursor: '#e94560',
-        selectionBackground: 'rgba(233,69,96,0.3)',
+        cursor: '#56dfc2',
+        selectionBackground: 'rgba(86,223,194,0.3)',
       },
       scrollback: 10000,
     });
