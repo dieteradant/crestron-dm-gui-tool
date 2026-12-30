@@ -1,3 +1,4 @@
+import { icon } from '../lib/icons.mjs';
 import { api } from '../lib/api.js';
 import { escapeHtml, errorState, skeletonRows } from '../lib/ui.js';
 
@@ -11,43 +12,43 @@ export class SystemPanel {
     this.el.innerHTML = `
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">System Info</span>
-          <button class="btn btn-secondary btn-sm" id="sys-refresh">Refresh</button>
+          <h1 class="section-title">System information</h1>
+          <button class="btn btn-secondary btn-sm" id="sys-refresh">${icon('refresh')}Refresh</button>
         </div>
         <div id="sys-info">${skeletonRows(3)}</div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Error Log</span>
+          <h2 class="section-title">Error log</h2>
           <div class="btn-row">
-            <button class="btn btn-secondary btn-sm" id="err-refresh">Refresh</button>
-            <button class="btn btn-danger btn-sm" id="err-clear">Clear</button>
+            <button class="btn btn-secondary btn-sm" id="err-refresh">${icon('refresh')}Refresh</button>
+            <button class="btn btn-danger btn-sm" id="err-clear">Clear log</button>
           </div>
         </div>
         <div class="raw-output raw-output-short" id="err-log"></div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Memory &amp; Processes</span>
+          <h2 class="section-title">Memory &amp; processes</h2>
           <div class="btn-row">
             <button class="btn btn-secondary btn-sm" id="mem-refresh">Memory</button>
-            <button class="btn btn-secondary btn-sm" id="top-refresh">TOP</button>
+            <button class="btn btn-secondary btn-sm" id="top-refresh">Processes</button>
           </div>
         </div>
         <div class="raw-output" id="sys-extra" hidden></div>
       </div>
       <div class="panel-section">
         <div class="section-header">
-          <span class="section-title">Front Panel</span>
-          <button class="btn btn-secondary btn-sm" id="fp-lockout-btn">Lockout Status</button>
+          <h2 class="section-title">Front panel</h2>
+          <button class="btn btn-secondary btn-sm" id="fp-lockout-btn">Lockout status</button>
         </div>
       </div>
       <div class="panel-section section-danger">
         <div class="section-header">
-          <span class="section-title">Danger Zone</span>
+          <h2 class="section-title">Reboot switcher</h2>
         </div>
         <div class="section-subtitle">Rebooting takes the switcher offline for one to two minutes.</div>
-        <button class="btn btn-danger" id="reboot-btn">Reboot Connected Device</button>
+        <button class="btn btn-danger" id="reboot-btn">Reboot…</button>
       </div>
     `;
     this.bindEvents();
@@ -145,36 +146,23 @@ export class SystemPanel {
   }
 
   confirmReboot() {
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-    overlay.innerHTML = `
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reboot-title">
-        <h3 id="reboot-title">Reboot Connected Device?</h3>
-        <p>This will reboot the currently connected matrix switcher. Active routes may be preserved by the hardware, but the device will likely be offline for 1-2 minutes.</p>
-        <p class="modal-warning">This action cannot be undone.</p>
-        <div class="modal-actions">
-          <button class="btn btn-secondary" id="reboot-cancel">Cancel</button>
-          <button class="btn btn-danger" id="reboot-confirm">Reboot</button>
-        </div>
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal';
+    dialog.setAttribute('aria-labelledby', 'reboot-title');
+    dialog.innerHTML = `
+      <h3 id="reboot-title">Reboot the connected switcher?</h3>
+      <p>The switcher will be offline for one to two minutes. Active routes may be lost.</p>
+      <div class="modal-actions">
+        <button class="btn" id="reboot-cancel" autofocus>Cancel</button>
+        <button class="btn btn-danger" id="reboot-confirm">Reboot</button>
       </div>
     `;
-    document.body.appendChild(overlay);
-
-    const close = () => {
-      overlay.remove();
-      document.removeEventListener('keydown', onKeydown);
-    };
-    const onKeydown = (e) => {
-      if (e.key === 'Escape') close();
-    };
-    document.addEventListener('keydown', onKeydown);
-
-    overlay.querySelector('#reboot-cancel').addEventListener('click', close);
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-    overlay.querySelector('#reboot-cancel').focus();
-
-    overlay.querySelector('#reboot-confirm').addEventListener('click', async () => {
-      close();
+    document.body.appendChild(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.querySelector('#reboot-cancel').addEventListener('click', () => dialog.close());
+    dialog.showModal();
+    dialog.querySelector('#reboot-confirm').addEventListener('click', async () => {
+      dialog.close();
       try {
         await api.reboot();
         window.app?.toast('Reboot command sent', 'info');

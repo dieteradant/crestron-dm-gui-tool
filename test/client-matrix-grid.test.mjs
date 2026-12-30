@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   routeMatches,
   renderMatrixGrid,
+  renderOutputRows,
   renderMatrixHeaders,
   renderMatrixRows,
 } from '../client/js/lib/matrix-grid.mjs';
@@ -46,7 +47,7 @@ test('renderMatrixRows marks the active route for the current mode', () => {
 
   const activeCell = 'class="matrix-cell active"';
   assert.equal((html.match(new RegExp(activeCell, 'g')) || []).length, 1);
-  assert.match(html, /data-in="2" data-out="1"[^>]*aria-pressed="true"/);
+  assert.match(html, /data-in="2" data-out="1"[^>]*aria-selected="true"/);
 });
 
 test('renderMatrixRows requires every plane to match for combined modes', () => {
@@ -57,7 +58,7 @@ test('renderMatrixRows requires every plane to match for combined modes', () => 
     mode: 'av',
   });
 
-  assert.doesNotMatch(html, /aria-pressed="true"/);
+  assert.doesNotMatch(html, /aria-selected="true"/);
   const routes = { video: { 1: 2 }, audio: { 1: 2 }, usb: { 1: 1 } };
   assert.equal(routeMatches(routes, 'av', 2, 1), true);
   assert.equal(routeMatches(routes, 'avu', 2, 1), false);
@@ -75,4 +76,24 @@ test('renderMatrixGrid combines headers and rows', () => {
 
   assert.match(html, /matrix-corner/);
   assert.match(html, /matrix-cell/);
+});
+
+test('output summary shows split inputs and highlights the selected signals', () => {
+  const html = renderOutputRows({
+    outputCount: 2,
+    routes: { video: { 1: 2 }, audio: { 1: 3 }, usb: { 1: 1 } },
+    mode: 'av',
+  });
+  assert.equal((html.match(/<tr /g) || []).length, 2);
+  assert.match(html, /OUT 1<\/th><td class="selected">IN 2<\/td><td class="selected">IN 3<\/td><td class="">IN 1<\/td>/);
+  assert.equal((html.match(/>—</g) || []).length, 3);
+});
+
+test('missing or invalid sources never appear as an input or markup', () => {
+  const html = renderOutputRows({
+    outputCount: 1,
+    routes: { video: { 1: 0 }, usb: { 1: '<em>2</em>' } },
+    mode: 'avu',
+  });
+  assert.equal((html.match(/<td class="selected">—<\/td>/g) || []).length, 3);
 });

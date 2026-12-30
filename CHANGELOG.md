@@ -12,7 +12,8 @@
 
 - added SSH console transport alongside raw CTP
 - UI and card inventory now size themselves from the connected chassis, adding DM-MD16x16 support
-- refreshed browser UI with design tokens and matrix usability improvements
+- redesigned the connection screen, navigation, and responsive routing matrix with a per-output video, audio, and USB summary
+- kept keyboard focus during route updates and made the inventory readable on phones
 - closed repository gaps: lint, tests, CI smoke test, and dependency security updates
 - consolidated the connection state payload and API error handling into shared server helpers
 - command completion is now driven solely by the connection's prompt event instead of a duplicated buffer scan in the command queue

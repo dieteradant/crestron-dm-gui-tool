@@ -1,3 +1,4 @@
+import { icon as renderIcon } from './lib/icons.mjs';
 import { WSClient } from './lib/ws.js';
 import { Header } from './components/header.js';
 import { RoutingMatrix } from './components/routing-matrix.js';
@@ -95,6 +96,7 @@ class App {
     };
 
     if (!this.connectionState.configured || targetChanged || becameDisconnected) {
+      document.querySelector('dialog[open]')?.close();
       this.capabilitiesKey = null;
       // An answer still on its way belongs to the previous connection.
       this.capabilitiesRequest = null;
@@ -142,9 +144,13 @@ class App {
         if (this.capabilitiesRequest !== request) return;
         this.capabilitiesKey = key;
         this.applyCapabilities(capabilities);
+        if (!capabilities.inputCount || !capabilities.outputCount) {
+          this.panels.routing.showInventoryMessage('No routing grid available. Check the card inventory in Status.');
+        }
         if (this.activePanel !== 'terminal') this.panels[this.activePanel]?.onShow?.();
       } catch (err) {
-        console.warn('Failed to load device capabilities', err);
+        if (this.capabilitiesRequest !== request) return;
+        this.panels.routing.showInventoryMessage(`Could not read the switcher inventory. ${err.message} Retrying…`);
       } finally {
         if (this.capabilitiesRequest === request) this.capabilitiesRequest = null;
       }
@@ -165,7 +171,7 @@ class App {
 
   toast(message, type = 'info') {
     const container = document.getElementById('toast-container');
-    const icons = { success: '✓', error: '!', info: 'i' };
+    const icons = { success: 'check', error: 'error', info: 'info' };
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
@@ -174,7 +180,7 @@ class App {
     const icon = document.createElement('span');
     icon.className = 'toast-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = icons[type] || icons.info;
+    icon.innerHTML = renderIcon(icons[type] || icons.info, 18);
 
     const body = document.createElement('span');
     body.className = 'toast-body';

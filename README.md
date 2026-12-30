@@ -12,6 +12,8 @@ Current release line: `0.0.3 Beta`
 
 ![Routing matrix screenshot](docs/assets/app-screenshot.png)
 
+[View the phone layout](docs/assets/phone-screenshot.png)
+
 ### Card Inventory
 
 ![Status view screenshot](docs/assets/status-screenshot.png)
@@ -68,7 +70,7 @@ npm start
 
 Open `http://localhost:3000` in your browser unless you changed `SERVER_PORT`.
 
-If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and you can connect to a device from the header panel after the app loads.
+Leave `SWITCHER_HOST` blank to open the connection screen on startup. Enter the switcher address, choose CTP or SSH, and select **Connect**.
 
 ## Configuration
 
@@ -88,9 +90,11 @@ If `SWITCHER_HOST` is left blank, the web UI starts in a disconnected state and 
 ## Usage Notes
 
 - Start disconnected if you do not want any default device assumptions in the repo or runtime.
-- Use the `Connect` control in the header to point the UI at a different device without restarting the server.
+- Use **Connection** in the header (the plug icon on small screens) to point the UI at a different device without restarting the server.
 - Leave the port blank to use the selected transport's default. When CTP asks for a password, enter it in the connection form or supply `SWITCHER_CTP_PASSWORD` through the server environment. The app keeps the SSH password separate. If login fails, check the settings and use **Connect** to try again.
 - The routing grid uses port numbers. For example, on an 8×8 chassis with output slots 17–24, select output 1 for slot 17. The server looks up installed cards before routing and refuses missing or ambiguous mappings.
+- Choose a signal mode and select a cell to route that input to the output at the top of its column. With the grid focused, use the arrow keys to move and Enter to route. Ctrl+1 through Ctrl+7 switch views outside the form and terminal.
+- **Output routes** shows the video, audio, and USB inputs for each output together. A dash means the switcher did not report a route. The summary moves below the matrix on smaller screens. **Compact** starts enabled on 16×16 switchers.
 - After a route change the grid checks the switcher's routing report. Combined modes require every selected signal to match. A missing reply can mean a change took effect without confirmation. Check the grid before retrying.
 - The EDID panel uses the selected input for lockout status. Copy uses transmitter and receiver 0 with adaptation mode 2. Force Default selects preset 0. Check your firmware's command help before changing EDID.
 - CPU3 and newer platforms may require `SSH` on port `22` instead of raw CTP on `41795`.

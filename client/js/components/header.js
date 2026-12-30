@@ -1,5 +1,5 @@
 import { api } from '../lib/api.js';
-import { escapeHtml } from '../lib/ui.js';
+import { icon } from '../lib/icons.mjs';
 
 export class Header {
   constructor(wsClient, onTabChange, onConnectionStateChange = null) {
@@ -33,52 +33,63 @@ export class Header {
   render() {
     this.el.innerHTML = `
       <div class="header">
-        <div class="header-left">
-          <div class="connection-status" id="conn-status" aria-live="polite">
+        <div class="topbar">
+          <div class="brand"><img src="mark.svg" width="30" height="30" alt="">DM Matrix</div>
+          <div class="device">
+            <strong id="device-chip" hidden></strong>
+            <span id="conn-address"></span>
+          </div>
+          <div class="connection-status" id="conn-status" role="status">
             <span class="connection-dot" id="conn-dot"></span>
-            <span id="conn-label">Checking status...</span>
+            <span id="conn-label">Checking</span>
           </div>
-          <button class="btn btn-ghost btn-sm" id="conn-settings-btn" aria-expanded="false" aria-controls="conn-settings">Connect</button>
-        </div>
-        <div class="brand">
-          <span class="brand-mark">Matrix Switcher GUI</span>
-        </div>
-        <div class="header-right">
-          <span class="device-chip" id="device-chip" hidden></span>
-          <span class="queue-indicator" id="queue-indicator"></span>
+          <button class="btn" id="conn-settings-btn" hidden aria-label="Connection settings" aria-expanded="false" aria-controls="conn-settings">
+            ${icon('plug')}<span>Connection</span>
+          </button>
         </div>
       </div>
-      <div class="conn-drawer" id="conn-settings" hidden>
-        <div class="conn-form">
-          <div class="field">
-            <label class="field-label" for="conn-transport">Transport</label>
-            <select class="select" id="conn-transport">
-              <option value="ctp">CTP</option>
-              <option value="ssh">SSH</option>
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="conn-host">Host</label>
-            <input class="input input-host" type="text" id="conn-host" placeholder="switcher.local" autocomplete="off" spellcheck="false">
-          </div>
-          <div class="field">
-            <label class="field-label" for="conn-port">Port</label>
-            <input class="input input-port" type="number" id="conn-port" min="1" max="65535" placeholder="41795">
-          </div>
-          <div class="field-group" id="conn-auth-fields" hidden>
+      <section class="conn-drawer" id="conn-settings" aria-labelledby="conn-title" hidden>
+        <div class="connect-sheet">
+          <svg class="signal-paths" viewBox="0 0 400 74" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M9 10h97c48 0 55 54 109 54h176M9 37h382M9 64h99c52 0 59-54 110-54h173"/>
+            <path d="M9 64h99c52 0 59-54 110-54h173" stroke="var(--accent)"/>
+            ${[10,37,64].map(y => `<circle cx="6" cy="${y}" r="5" /><circle cx="394" cy="${y}" r="5"/>`).join('')}
+            <g stroke="var(--accent)" fill="var(--accent)"><circle cx="6" cy="64" r="5"/><circle cx="394" cy="10" r="5"/></g>
+          </svg>
+          <h1 id="conn-title">Connect to a switcher</h1>
+          <p>Enter the hostname or IP address of your DM switcher.</p>
+          <div class="conn-form">
             <div class="field">
-              <label class="field-label" for="conn-username">Username</label>
-              <input class="input input-user" type="text" id="conn-username" placeholder="admin" autocomplete="off" spellcheck="false">
+              <label class="field-label" for="conn-host">Host or IP address</label>
+              <input class="input input-host" type="text" id="conn-host" placeholder="switcher.local" autocomplete="off" spellcheck="false">
             </div>
+            <div class="field">
+              <label class="field-label" for="conn-transport">Transport</label>
+              <select class="select" id="conn-transport">
+                <option value="ctp">CTP</option>
+                <option value="ssh">SSH</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="conn-port">Port</label>
+              <input class="input input-port" type="number" id="conn-port" min="1" max="65535" placeholder="41795">
+            </div>
+            <div class="field-group" id="conn-auth-fields" hidden>
+              <div class="field">
+                <label class="field-label" for="conn-username">Username</label>
+                <input class="input input-user" type="text" id="conn-username" placeholder="admin" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="conn-password">Password</label>
+              <input class="input input-pass" type="password" id="conn-password" placeholder="optional" autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="conn-go">Connect ${icon('arrow', 18)}</button>
+            <p class="conn-hint">${icon('info', 16)}<span id="conn-hint">CTP sends passwords in cleartext. Use SSH when available.</span></p>
+            <p class="error-msg" id="conn-error" role="alert" hidden></p>
           </div>
-          <div class="field">
-            <label class="field-label" for="conn-password">Password</label>
-            <input class="input input-pass" type="password" id="conn-password" placeholder="optional" autocomplete="off">
-          </div>
-          <button class="btn btn-primary" id="conn-go">Connect</button>
-          <p class="conn-hint" id="conn-hint">CTP sends passwords in cleartext. Use SSH when available.</p>
         </div>
-      </div>
+      </section>
       <div class="host-key-alert" id="host-key-alert" role="alert" hidden>
         <div>
           <strong>This switcher's SSH key has changed.</strong>
@@ -87,12 +98,17 @@ export class Header {
         </div>
         <button class="btn" id="host-key-trust">Trust new key</button>
       </div>
+      <div id="offline" class="offline" hidden>
+        <h1 id="offline-title">Switcher offline</h1>
+        <p id="offline-detail"></p>
+        <button class="btn btn-primary" id="offline-settings">${icon('plug')} Connection settings</button>
+      </div>
       <nav class="nav-tabs" id="nav-tabs" role="tablist" aria-label="Views">
         ${this.tabs.map((t) => `
           <button type="button" role="tab" id="tab-${t.id}" class="nav-tab ${t.id === this.activeTab ? 'active' : ''}"
-                  data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === this.activeTab}"
+                  data-tab="${t.id}" title="${t.label} (Ctrl+${t.key})" aria-keyshortcuts="Control+${t.key}" aria-controls="panel-${t.id}" aria-selected="${t.id === this.activeTab}"
                   tabindex="${t.id === this.activeTab ? '0' : '-1'}">
-            <span>${t.label}</span><span class="shortcut" aria-hidden="true">^${t.key}</span>
+            ${icon(t.id)}<span>${t.label}</span>
           </button>
         `).join('')}
       </nav>
@@ -118,7 +134,8 @@ export class Header {
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.toggleDrawer(false);
+      if (e.key === 'Escape' && this.configured && !document.getElementById('conn-settings').hidden) this.toggleDrawer(false);
+      if (!this.connected || !document.getElementById('conn-settings').hidden || document.querySelector('dialog[open]')) return;
       // Don't capture shortcuts when typing in inputs or terminal
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
@@ -135,6 +152,7 @@ export class Header {
       this.toggleDrawer(drawer.hidden);
     });
 
+    document.getElementById('offline-settings').addEventListener('click', () => this.toggleDrawer(true));
     document.getElementById('conn-go').addEventListener('click', () => this.doConnect());
     document.getElementById('host-key-trust').addEventListener('click', () => this.trustHostKey());
     document.getElementById('conn-transport').addEventListener('change', (e) => {
@@ -161,9 +179,23 @@ export class Header {
     if (!drawer || !button) return;
     drawer.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
-    button.textContent = open ? 'Hide' : 'Connect';
-    if (open) document.getElementById('conn-host')?.focus();
-    else document.getElementById('conn-password').value = '';
+    document.getElementById('app').classList.toggle('editing', open);
+    document.getElementById('conn-error').hidden = true;
+    button.innerHTML = open ? `${icon('close')}<span>Cancel</span>` : `${icon('plug')}<span>Connection</span>`;
+    button.setAttribute('aria-label', open ? 'Cancel connection settings' : 'Connection settings');
+    if (open) {
+      // Populate once so polling preserves edits and Cancel discards them.
+      const { host, port, username, transport, configured } = this.connection;
+      document.getElementById('conn-host').value = host || '';
+      document.getElementById('conn-transport').value = transport || 'ctp';
+      this.updateTransportFields(transport);
+      document.getElementById('conn-port').value = configured ? port : '';
+      document.getElementById('conn-username').value = username || '';
+      document.getElementById('conn-host').focus();
+    } else {
+      document.getElementById('conn-password').value = '';
+      button.focus();
+    }
   }
 
   async doConnect() {
@@ -172,25 +204,32 @@ export class Header {
     const portValue = document.getElementById('conn-port').value.trim();
     const username = document.getElementById('conn-username')?.value.trim() || '';
     const password = document.getElementById('conn-password')?.value ?? '';
+    const error = document.getElementById('conn-error');
+    const showError = (message) => {
+      error.textContent = message;
+      error.hidden = false;
+    };
+    error.hidden = true;
     const defaultPort = transport === 'ssh' ? 22 : 41795;
     if (!host) {
-      window.app?.toast('Host required', 'error');
+      showError('Enter a hostname or IP address.');
       document.getElementById('conn-host').focus();
       return;
     }
     if (transport === 'ssh' && !username) {
-      window.app?.toast('SSH username required', 'error');
+      showError('Enter your SSH username.');
       document.getElementById('conn-username').focus();
       return;
     }
 
     const selectedPort = portValue ? Number(portValue) : defaultPort;
     if (!Number.isInteger(selectedPort) || selectedPort < 1 || selectedPort > 65535) {
-      window.app?.toast('Port must be between 1 and 65535', 'error');
+      showError('Enter a port between 1 and 65535.');
       document.getElementById('conn-port').focus();
       return;
     }
     const button = document.getElementById('conn-go');
+    if (button.disabled) return;
     button.disabled = true;
     try {
       const version = this._stateVersion;
@@ -210,7 +249,7 @@ export class Header {
       this.toggleDrawer(false);
       window.app?.toast(`Connecting via ${transport.toUpperCase()} to ${host}:${selectedPort}...`, 'info');
     } catch (err) {
-      window.app?.toast(`Connect failed: ${err.message}`, 'error');
+      showError(err.message);
     } finally {
       button.disabled = false;
     }
@@ -243,26 +282,10 @@ export class Header {
 
   applyConnectionState(data) {
     this._stateVersion++;
-    this.updateConnection(data.connected, data.prompt, data.configured, data.transport);
-    if (data.authProblem) document.getElementById('conn-label').textContent = data.authProblem;
+    this.connection = data;
+    this.updateConnection(data);
     this.showHostKeyProblem(data.hostKeyProblem);
     this.onConnectionStateChange?.(data);
-
-    // Polls and WebSocket updates must not overwrite edits in the open form.
-    if (!document.getElementById('conn-settings').hidden) return;
-    const transportInput = document.getElementById('conn-transport');
-    const hostInput = document.getElementById('conn-host');
-    const portInput = document.getElementById('conn-port');
-    const usernameInput = document.getElementById('conn-username');
-
-    if (transportInput) {
-      transportInput.value = data.transport || 'ctp';
-      this.updateTransportFields(transportInput.value);
-    }
-
-    hostInput.value = data.host || '';
-    portInput.value = data.configured ? data.port : '';
-    usernameInput.value = data.username || '';
 
     // First run with no configured device: surface the form instead of an empty UI.
     if (!data.configured && !this._autoOpenedDrawer) {
@@ -291,51 +314,34 @@ export class Header {
       el.setAttribute('aria-selected', String(isActive));
       el.tabIndex = isActive ? 0 : -1;
     });
+    document.getElementById(`tab-${tabId}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.onTabChange(tabId);
   }
 
-  updateConnection(connected, prompt, configured = true, transport = 'ctp') {
+  updateConnection({ connected, configured, transport, host, port, authProblem, hostKeyProblem }) {
     this.connected = connected;
     this.configured = configured;
     this.transport = transport || 'ctp';
-    const dot = document.getElementById('conn-dot');
+    document.getElementById('app').classList.toggle('online', Boolean(connected));
+    document.getElementById('conn-settings-btn').hidden = !configured;
+    document.getElementById('conn-address').textContent = configured
+      ? `${this.transport.toUpperCase()} · ${host}:${port}` : '';
+    document.getElementById('conn-status').classList.toggle('is-connected', Boolean(connected));
     const label = document.getElementById('conn-label');
-    const status = document.getElementById('conn-status');
-    if (!dot || !label) return;
+    const status = connected ? 'Connected' : 'Disconnected';
+    if (label.textContent !== status) label.textContent = status;
 
-    dot.classList.toggle('connected', connected);
-    status?.classList.toggle('is-connected', Boolean(connected));
-    status?.classList.toggle('is-offline', Boolean(configured) && !connected);
-
-    if (!configured) {
-      label.textContent = 'No switcher configured';
-      return;
-    }
-    label.textContent = connected
-      ? (prompt || `${this.transport.toUpperCase()} connected`)
-      : `${this.transport.toUpperCase()} disconnected`;
+    document.getElementById('offline').hidden = connected || !configured;
+    document.getElementById('offline-title').textContent = hostKeyProblem ? 'Check the SSH host key'
+      : authProblem ? 'Connection paused' : 'Waiting for the switcher';
+    document.getElementById('offline-detail').textContent = authProblem
+      || (hostKeyProblem ? 'Verify the new key before reconnecting.' : `Trying ${host} on port ${port}. Check the address and switcher power.`);
   }
 
-  setDeviceInfo(capabilities = {}) {
+  setDeviceInfo({ model } = {}) {
     const chip = document.getElementById('device-chip');
-    if (!chip) return;
-
-    const model = capabilities.model;
-    const inputs = capabilities.inputCount || 0;
-    const outputs = capabilities.outputCount || 0;
-
-    if (!model && !inputs) {
-      chip.hidden = true;
-      chip.innerHTML = '';
-      return;
-    }
-
-    const size = inputs && outputs ? `${inputs}&times;${outputs}` : '';
-    chip.hidden = false;
-    chip.innerHTML = [
-      model ? `<strong>${escapeHtml(model)}</strong>` : '',
-      size,
-    ].filter(Boolean).join(' &middot; ');
+    chip.hidden = !model;
+    chip.textContent = model || '';
   }
 
   updateTransportFields(transport) {
@@ -345,6 +351,9 @@ export class Header {
 
     const ssh = transport === 'ssh';
     authFields.hidden = !ssh;
+    document.getElementById('conn-hint').textContent = ssh
+      ? 'SSH requires a username. Leave the password blank if the switcher allows it.'
+      : 'CTP sends passwords in cleartext. Use SSH when available.';
     portInput.placeholder = ssh ? '22' : '41795';
   }
 }
