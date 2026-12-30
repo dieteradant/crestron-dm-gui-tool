@@ -15,12 +15,13 @@ function parseModelDimensions(value) {
 }
 
 function parseStreamPort(stream) {
-  const match = String(stream || '').match(/^([bc])(\d+)(?:\.\d+)?$/i);
+  const match = String(stream || '').match(/^([bc])(\d+)(?:\.(\d+))?$/i);
   if (!match) return null;
 
   return {
     role: match[1].toLowerCase() === 'b' ? 'input' : 'output',
-    portNum: Number.parseInt(match[2], 10) + 1,
+    // Dual-output cards use e.g. c2.0 and c2.1 for outputs 3 and 4.
+    portNum: Number(match[2]) + Number(match[3] || 0) + 1,
   };
 }
 
@@ -39,11 +40,11 @@ function getMaxStreamPort(cards, role) {
 function inferOutputSlotOffset(cards, inputCount) {
   const outputSlots = cards
     .filter(card => card.streamInfo?.role === 'output')
-    .map(card => card.slot)
+    .map(card => card.slot - card.streamInfo.portNum)
     .filter(Number.isInteger);
 
   if (outputSlots.length > 0) {
-    return Math.min(...outputSlots) - 1;
+    return Math.min(...outputSlots);
   }
 
   return toPositiveInt(inputCount);
@@ -53,7 +54,7 @@ function resolveCardLayout(cards, options = {}) {
   const modelDimensions = parseModelDimensions(options.model) || parseModelDimensions(options.prompt);
   const inputCount = toPositiveInt(options.inputCount) || modelDimensions?.inputCount || getMaxStreamPort(cards, 'input') || 16;
   const outputCount = toPositiveInt(options.outputCount) || modelDimensions?.outputCount || getMaxStreamPort(cards, 'output') || inputCount;
-  const outputSlotOffset = toPositiveInt(options.outputSlotOffset) || modelDimensions?.inputCount || inferOutputSlotOffset(cards, inputCount) || inputCount;
+  const outputSlotOffset = toPositiveInt(options.outputSlotOffset) || inferOutputSlotOffset(cards, inputCount) || inputCount;
 
   return { inputCount, outputCount, outputSlotOffset };
 }

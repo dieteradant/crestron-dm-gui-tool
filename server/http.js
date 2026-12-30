@@ -9,11 +9,20 @@ function httpError(status, message) {
 }
 
 function requirePositiveInt(value, label) {
-  const num = Number(value);
-  if (!Number.isInteger(num) || num < 1) {
+  const num = ['number', 'string'].includes(typeof value) && /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(num) || num < 1) {
     throw httpError(400, `${label} must be a positive integer`);
   }
   return num;
+}
+
+// The browser uses one-based port numbers. DM console commands take slot IDs.
+function cardSlot(capabilities, role, port) {
+  const slots = Object.entries(capabilities?.[`${role}SlotMap`] || {});
+  if (!slots.length) throw httpError(503, `No ${role} card inventory available`);
+  const matches = slots.filter(([, number]) => number === port);
+  if (matches.length !== 1) throw httpError(400, `Cannot identify a unique card for ${role} ${port}`);
+  return Number(matches[0][0]);
 }
 
 function optionalPositiveInt(value, label) {
@@ -48,6 +57,7 @@ module.exports = {
   httpError,
   requirePositiveInt,
   optionalPositiveInt,
+  cardSlot,
   safeToken,
   asyncHandler,
   apiErrorMiddleware,

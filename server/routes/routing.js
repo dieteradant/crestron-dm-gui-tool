@@ -1,6 +1,6 @@
 const express = require('express');
 const { parseRoutes } = require('../ctp/parser');
-const { httpError, asyncHandler, requirePositiveInt } = require('../http');
+const { httpError, asyncHandler, requirePositiveInt, cardSlot } = require('../http');
 
 const ROUTE_COMMANDS = Object.freeze({
   video: 'SETVIDEOROUTE',
@@ -39,13 +39,13 @@ function createRouter(commandQueue, deviceCapabilities) {
       const input = requirePositiveInt(req.body?.input, 'input');
       const output = requirePositiveInt(req.body?.output, 'output');
 
-      const cached = deviceCapabilities?.getCached();
-      if (cached) {
-        validatePortRange('input', input, cached.inputCount, 'inputs');
-        validatePortRange('output', output, cached.outputCount, 'outputs');
-      }
+      const capabilities = await deviceCapabilities.get();
+      validatePortRange('input', input, capabilities.inputCount, 'inputs');
+      validatePortRange('output', output, capabilities.outputCount, 'outputs');
 
-      const raw = await commandQueue.executeConfirmed(`${command} ${input} ${output}`);
+      const inputSlot = cardSlot(capabilities, 'input', input);
+      const outputSlot = cardSlot(capabilities, 'output', output);
+      const raw = await commandQueue.executeConfirmed(`${command} ${inputSlot} ${outputSlot}`);
       res.json({ success: true, raw });
     }));
   }

@@ -4,11 +4,16 @@ const net = require('net');
 // it prints a prompt, echoes each command, answers it and prompts again.
 // `delays` holds back the answer to a command, `silent` lists commands it never
 // answers and `drops` lists commands that make it close the connection.
-async function startFakeSwitcher({ size = 8, delays = {}, silent = [], drops = [] } = {}) {
+async function startFakeSwitcher({ size = 8, delays = {}, silent = [], drops = [], replies = {} } = {}) {
   const prompt = `DM-MD${size}x${size}>`;
   const answers = {
     VER: `DM-MD${size}x${size} Cntrl Eng [v4.102.352400074 (Sep 23 2019), #00FFC818]`,
-    CARDS: '  1: DMC-4K-HD HDMI 4K Input Card [v1.2911.00108, #00EB3249] Stream:b0.0',
+    CARDS: [
+      '  1: DMC-4K-HD HDMI 4K Input Card [v1.2911.00108, #00EB3249] Stream:b0.0',
+      ' 17: DMC-HDO HDMI Output Card Stream:c0.0',
+      ' 18: DMC-HDO HDMI Output Card Stream:c0.1',
+    ].join('\r\n'),
+    ...replies,
   };
   const received = [];
   const sockets = new Set();

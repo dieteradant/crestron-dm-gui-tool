@@ -41,11 +41,11 @@ function createRouter(commandQueue) {
   }));
 
   router.post('/system/reboot', asyncHandler(async (req, res) => {
-    if (!req.body?.confirm) {
+    if (req.body?.confirm !== true) {
       throw httpError(400, 'Must include confirm: true to reboot');
     }
     // A reboot cuts the connection, so a missing answer is expected here.
-    const raw = await commandQueue.execute('REBOOT', 3000);
+    const raw = await commandQueue.executeConfirmed('REBOOT', undefined, { reboot: true });
     res.json({ success: true, raw });
   }));
 

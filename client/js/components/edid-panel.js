@@ -47,7 +47,6 @@ export class EdidPanel {
           <span class="section-title">EDID Overview</span>
           <div class="btn-row">
             <button class="btn btn-secondary btn-sm" id="edid-refresh">Refresh</button>
-            <button class="btn btn-secondary btn-sm" id="edid-lockout-btn">Lockout Status</button>
           </div>
         </div>
         <div class="raw-output" id="edid-overview">Loading...</div>
@@ -83,9 +82,10 @@ export class EdidPanel {
         </div>
         <div class="form-row">
           <div class="field">
-            <label class="field-label" for="edid-force-port">Force EDID on input</label>
+            <label class="field-label" for="edid-force-port">Input</label>
             <select class="select" id="edid-force-port">${this._renderPortOptions('IN', this.inputCount)}</select>
           </div>
+          <button class="btn btn-secondary" id="edid-lockout-btn">Lockout Status</button>
           <button class="btn btn-secondary" id="edid-force-default-btn">Force Default</button>
           <button class="btn btn-secondary" id="edid-force-sent-btn">Force Sent</button>
         </div>
@@ -103,7 +103,9 @@ export class EdidPanel {
     this.el.querySelector('#edid-refresh').addEventListener('click', () => this.refresh());
     this.el.querySelector('#edid-lockout-btn').addEventListener('click', async () => {
       try {
-        const data = await api.getEdidLockout();
+        const port = this.el.querySelector('#edid-force-port').value;
+        if (!port) return;
+        const data = await api.getEdidLockout(port);
         window.app?.toast(data.raw || 'OK', 'info');
       } catch (err) {
         window.app?.toast(err.message, 'error');

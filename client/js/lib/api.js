@@ -45,7 +45,7 @@ export const api = {
   copyTxEdid: (source, destination) => request('/edid/copy-tx', { method: 'POST', body: { source, destination } }),
   forceEdid: (port) => request('/edid/force', { method: 'POST', body: { port } }),
   forceDefaultEdid: (port) => request('/edid/force-default', { method: 'POST', body: { port } }),
-  getEdidLockout: () => request('/edid/lockout'),
+  getEdidLockout: (port) => request(`/edid/lockout?port=${encodeURIComponent(port)}`),
   setEdidLockout: (state) => request('/edid/lockout', { method: 'POST', body: { state } }),
   getHdcp: () => request('/hdcp'),
 

@@ -112,3 +112,16 @@ test('keys are kept per address and port, whatever the case of the name', () => 
   assert.equal(store.get('switcher.LOCAL', 22), 'SHA256:a');
   assert.equal(store.get('switcher.local', 2222), null);
 });
+
+test('SSH authentication refusal stops automatic login attempts', { timeout: 5000 }, async t => {
+  quiet(t);
+  const switcher = await startFakeSshSwitcher({ rejectLogin: true });
+  t.after(() => switcher.close());
+  const connection = connectionTo(t, switcher.port, temporaryFile(t));
+  const failed = once(connection, 'auth-problem');
+  connection.connect();
+  await failed;
+  assert.equal(connection.authProblem, 'SSH login failed');
+  assert.equal(connection._shouldReconnect, false);
+  assert.equal(switcher.logins.length, 1);
+});

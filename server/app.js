@@ -20,6 +20,10 @@ function createApp({ connection, commandQueue, deviceCapabilities, allowedOrigin
     next(httpError(403, `Requests from ${req.headers.origin} are not allowed. If this app is opened through that address, add it to ALLOWED_ORIGINS.`));
   });
   app.use(express.json());
+  // Serve only the three browser assets, including on isolated AV networks.
+  app.get('/vendor/xterm.js', (req, res) => res.sendFile(require.resolve('@xterm/xterm')));
+  app.get('/vendor/xterm.css', (req, res) => res.sendFile(require.resolve('@xterm/xterm/css/xterm.css')));
+  app.get('/vendor/addon-fit.js', (req, res) => res.sendFile(require.resolve('@xterm/addon-fit')));
   app.use(express.static(path.join(__dirname, '..', 'client')));
 
   app.use('/api', createRoutingRouter(commandQueue, deviceCapabilities));
@@ -37,14 +41,25 @@ function createApp({ connection, commandQueue, deviceCapabilities, allowedOrigin
 
   // Connect to a different switcher
   app.post('/api/connection', asyncHandler(async (req, res) => {
-    const nextConfig = normalizeConnectionConfig(req.body || {}, {
+    const { host, transport, port, password } = req.body || {};
+    if (typeof host !== 'string' || !host.trim()) throw httpError(400, 'host required');
+    if (transport !== undefined && (typeof transport !== 'string' || !['ssh', 'ctp'].includes(transport.toLowerCase()))) {
+      throw httpError(400, 'transport must be ssh or ctp');
+    }
+    if (port != null && port !== '' && (!['number', 'string'].includes(typeof port) || !/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) {
+      throw httpError(400, 'port must be an integer between 1 and 65535');
+    }
+    if (password !== undefined && (typeof password !== 'string' || /[\r\n]/.test(password))) {
+      throw httpError(400, 'password must be a single line');
+    }
+    const nextConfig = normalizeConnectionConfig(req.body, {
+      host: connection.host,
       transport: connection.transport,
       port: connection.port,
       username: connection.username,
       password: connection.password,
     });
 
-    if (!nextConfig.host) throw httpError(400, 'host required');
     if (nextConfig.transport === 'ssh' && !nextConfig.username) {
       throw httpError(400, 'username required for SSH');
     }

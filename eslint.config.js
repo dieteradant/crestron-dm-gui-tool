@@ -28,7 +28,7 @@ module.exports = [
     },
   },
   {
-    // xterm is loaded from a CDN as UMD globals.
+    // xterm is loaded locally as UMD globals.
     files: ['client/js/components/terminal.js'],
     languageOptions: {
       globals: { ...globals.browser, Terminal: 'readonly', FitAddon: 'readonly' },

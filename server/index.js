@@ -5,7 +5,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const SwitcherConnection = require('./ctp/connection');
-const { normalizeConnectionConfig } = require('./ctp/connection-config');
+const { normalizeConnectionConfig, normalizeTransport } = require('./ctp/connection-config');
 const { HostKeyStore } = require('./ctp/host-keys');
 const CommandQueue = require('./ctp/command-queue');
 const DeviceCapabilitiesService = require('./ctp/device-capabilities');
@@ -27,7 +27,8 @@ const initialConnectionConfig = normalizeConnectionConfig({
   port: process.env.SWITCHER_PORT,
   transport: process.env.SWITCHER_TRANSPORT,
   username: process.env.SWITCHER_USERNAME,
-  password: process.env.SWITCHER_PASSWORD,
+  password: normalizeTransport(process.env.SWITCHER_TRANSPORT) === 'ssh'
+    ? process.env.SWITCHER_PASSWORD : process.env.SWITCHER_CTP_PASSWORD,
 });
 
 // --- Switcher Connection ---
@@ -63,7 +64,7 @@ const wss = new WebSocketServer({
 });
 new WSHandler(wss, switcherConnection, commandQueue);
 
-server.listen(SERVER_PORT, () => {
+server.listen(SERVER_PORT, process.env.SERVER_HOST || undefined, () => {
   const address = server.address();
   const listenPort = typeof address === 'object' && address ? address.port : SERVER_PORT;
 

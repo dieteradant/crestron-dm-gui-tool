@@ -21,6 +21,10 @@ class WSHandler {
       this._broadcastAll(this._connectionPayload());
     });
 
+    this.connection.on('auth-problem', () => {
+      this._broadcastAll(this._connectionPayload());
+    });
+
     this.connection.on('host-key-changed', () => {
       this._broadcastAll(this._connectionPayload());
     });
@@ -36,7 +40,7 @@ class WSHandler {
         } catch {
           return;
         }
-        this._handleMessage(ws, msg);
+        if (msg && typeof msg === 'object') this._handleMessage(ws, msg);
       });
 
       ws.on('close', () => {
@@ -58,6 +62,7 @@ class WSHandler {
   _handleMessage(ws, msg) {
     switch (msg.type) {
       case 'terminal':
+        if (!this.connection.connected || typeof msg.data !== 'string') return;
         this._terminalClients.add(ws);
         // Send raw keystrokes directly to the active console transport
         this.connection.sendRaw(msg.data);
